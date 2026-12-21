@@ -29,7 +29,7 @@ export function describeTarget(plan: RunTarget): string {
   return goal;
 }
 
-export interface RunPlanForm { name: string; targetKind: "duration" | "distance"; target: string; paceFrom: string; paceTo: string }
+export interface RunPlanForm { name: string; targetKind: "duration" | "distance" | "none"; target: string; paceFrom: string; paceTo: string }
 export type RunPlanErrors = Partial<Record<keyof RunPlanForm, string>>;
 
 const optPace = (v: string) => (v.trim() ? parsePace(v) : null);
@@ -45,7 +45,7 @@ export function validateRunPlan(f: RunPlanForm): RunPlanErrors {
   return e;
 }
 
-export function runPlanFromForm(f: RunPlanForm): Omit<RunPlan, "id" | "order"> {
+export function runPlanFromForm(f: RunPlanForm): Pick<RunPlan, "name" | "targetKind" | "targetValue" | "paceMin" | "paceMax"> {
   const t = num(f.target);
   return {
     name: f.name.trim(),

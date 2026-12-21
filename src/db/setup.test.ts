@@ -1,7 +1,7 @@
 // src/db/setup.test.ts
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
-import { AppDB, getSettings } from "./db";
+import { AppDB, getSettings, RUN_PLAN_FIELD_DEFAULTS } from "./db";
 import { completeSetup, hideWeekCard, isAppEmpty, loadSetupDraft, markSetupSeen, markTourSeen, type SetupDraft } from "./setup";
 import { PRESETS } from "../lib/presets";
 import { addDays } from "../lib/days";
@@ -69,7 +69,7 @@ describe("Assistent speichern", () => {
 
   it("übernimmt Laufziele aus dem Entwurf, ungültige fallen auf den Standard zurück", async () => {
     const db = await freshDb();
-    await db.runPlans.add({ name: "Zone 2", targetKind: "duration", targetValue: 2700, paceMin: null, paceMax: null, order: 0 });
+    await db.runPlans.add({ ...RUN_PLAN_FIELD_DEFAULTS, name: "Zone 2", targetKind: "duration", targetValue: 2700, paceMin: null, paceMax: null, order: 0 });
     await completeSetup(await draftFor(db, {
       week: hybrid,
       runTargets: {

@@ -1,4 +1,4 @@
-import { db, getSettings, type AppDB } from "./db";
+import { db, getSettings, normalizeRun, normalizeRunPlan, type AppDB } from "./db";
 import type { DraftExercise, DraftSet, LoggedSet, RoutineExercise, Run, SetTemplate, WorkoutDraft } from "./types";
 import { openItemToday, removeRefEverywhere, setItemStatus } from "./schedule";
 import { isoDate, parseDay } from "../lib/format";
@@ -200,7 +200,10 @@ export async function importBackup(text: string, database: AppDB = db) {
   await database.transaction("rw", BACKUP_TABLES.map((t) => database.table(t)), async () => {
     for (const t of BACKUP_TABLES) {
       await database.table(t).clear();
-      if (Array.isArray(parsed.data[t])) await database.table(t).bulkAdd(parsed.data[t]);
+      if (!Array.isArray(parsed.data[t])) continue;
+      // Sicherungen von vor den Sportarten: fehlende Ausdauer-Felder ergänzen
+      const rows = t === "runs" ? parsed.data[t].map(normalizeRun) : t === "runPlans" ? parsed.data[t].map(normalizeRunPlan) : parsed.data[t];
+      await database.table(t).bulkAdd(rows);
     }
   });
 }

@@ -1,6 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
-import { db } from "../db/db";
+import { db, normalizeRun } from "../db/db";
 import { deleteRun, saveRun } from "../db/repo";
 import { findItem } from "../db/schedule";
 import { Button, Card, Field, Header, Input, NumberInput, toast } from "../components/ui";
@@ -42,6 +42,7 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
     const planItemId = existing?.planItemId ?? itemId;
     const runPlanId = existing?.runPlanId ?? planned?.plan?.id;
     await saveRun({
+      ...normalizeRun(existing ?? {}),
       date: date || isoDate(), km: distance, seconds: Math.round(seconds), note: note.trim() || null,
       ...(planItemId ? { planItemId } : {}), ...(runPlanId ? { runPlanId } : {}),
     }, id);

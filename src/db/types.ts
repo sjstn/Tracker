@@ -24,14 +24,30 @@ export interface PlanDay {
   seq: number | null;
   items: PlanItem[];
 }
-/** Laufart mit Ziel. Dauer in Sekunden, Pace in Sekunden pro km. */
+/* ---------- Ausdauer (intern weiter "run"/"runPlan", damit Wochenplan und Sicherungen passen) ---------- */
+export type Sport = "run" | "bike_indoor" | "bike_outdoor" | "swim";
+export type SwimStyle = "freestyle" | "breaststroke" | "backstroke" | "butterfly" | "mixed";
+export type HrZone = 1 | 2 | 3 | 4 | 5;
+
+/** Ausdauer-Art mit Ziel. Dauer in Sekunden, Distanz in km, Pace in Sekunden pro km. */
 export interface RunPlan {
   id?: number;
   name: string;
-  targetKind: "duration" | "distance";
+  sport: Sport;
+  /** null = Stil wird beim Eintragen gewählt */
+  swimStyle: SwimStyle | null;
+  targetKind: "duration" | "distance" | "none";
   targetValue: number;
-  paceMin: number | null; // schnelleres Ende
-  paceMax: number | null; // langsameres Ende
+  paceMin: number | null; // schnelleres Ende, nur Laufen
+  paceMax: number | null; // langsameres Ende, nur Laufen
+  hrZone: HrZone | null;
+  /** Steigerung nach geschafftem Ziel; Wert in der Einheit des Ziels (s bzw. km) oder Prozent */
+  incrementType: "fixed" | "percent" | null;
+  incrementValue: number | null;
+  /** Obergrenze für das Ziel, gleiche Einheit wie targetValue */
+  targetCap: number | null;
+  /** Tag der letzten Steigerung (YYYY-MM-DD), höchstens eine pro Kalenderwoche */
+  lastIncreaseOn: string | null;
   order: number;
 }
 
@@ -65,6 +81,8 @@ export interface Settings extends ProgressionFields {
   birthYear: number | null;
   /** Assistent wurde mit „Fertig" oder „Später" verlassen */
   setupSeen: boolean;
+  /** Eigene maximale Herzfrequenz; null = aus dem Alter schätzen */
+  maxHr: number | null;
   /** Karte „Woche einrichten?" wurde weggeklickt */
   weekCardHidden: boolean;
   /** Einführung (Pläne, Übungen, Woche) wurde angesehen oder übersprungen */
@@ -140,6 +158,7 @@ export interface BodyweightEntry {
   recordedAt: string;
 }
 
+/** Ausdauer-Einheit. Distanz immer in km, auch beim Schwimmen. */
 export interface Run {
   id?: number;
   date: string; // YYYY-MM-DD
@@ -148,6 +167,16 @@ export interface Run {
   note: string | null;
   planItemId?: string;
   runPlanId?: number;
+  sport: Sport;
+  avgHr: number | null;
+  swimStyle: SwimStyle | null;
+  /** Nur gesetzt, wenn über Bahnen eingetragen */
+  poolLength: 25 | 50 | null;
+  laps: number | null;
+  /** Zone und Grenzen beim Speichern, damit alte Ergebnisse stabil bleiben */
+  hrZone: HrZone | null;
+  hrZoneMin: number | null;
+  hrZoneMax: number | null;
 }
 
 /* ---------- Laufendes Training (Entwurf, übersteht App-Neustarts) ---------- */

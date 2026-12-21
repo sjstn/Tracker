@@ -2,7 +2,7 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
-import { db, getSettings } from "../db/db";
+import { db, getSettings, RUN_PLAN_FIELD_DEFAULTS } from "../db/db";
 import { deleteRoutine, startWorkout } from "../db/repo";
 import { refInUse } from "../db/schedule";
 import type { RoutineExercise, SetTemplate, Settings } from "../db/types";
@@ -37,7 +37,7 @@ export function Routines() {
   const createRunPlan = async () => {
     const n = runName.trim();
     if (!n) { toast("Gib der Laufart einen Namen, z. B. Longrun."); return; }
-    const id = await db.runPlans.add({ name: n, targetKind: "duration", targetValue: 45 * 60, paceMin: null, paceMax: null, order: runPlans.length });
+    const id = await db.runPlans.add({ ...RUN_PLAN_FIELD_DEFAULTS, name: n, targetKind: "duration", targetValue: 45 * 60, paceMin: null, paceMax: null, order: runPlans.length });
     setRunName("");
     navigate(`runplan/${id}`);
   };

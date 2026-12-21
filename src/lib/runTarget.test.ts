@@ -1,3 +1,4 @@
+import { RUN_PLAN_FIELD_DEFAULTS } from "../db/db";
 import { describe, expect, it } from "vitest";
 import { checkRun, describeTarget, formFromRunPlan, runPlanFromForm, validateRunPlan, type RunPlanForm } from "./runTarget";
 
@@ -40,7 +41,7 @@ describe("Laufart-Formular", () => {
     expect(validateRunPlan(ok)).toEqual({});
     const p = runPlanFromForm(ok);
     expect(p).toEqual({ name: "Zone 2", targetKind: "duration", targetValue: 2700, paceMin: 390, paceMax: 420 });
-    expect(formFromRunPlan({ ...p, id: 1, order: 0 })).toEqual({ ...ok, paceFrom: "6:30" });
+    expect(formFromRunPlan({ ...RUN_PLAN_FIELD_DEFAULTS, ...p, id: 1, order: 0 })).toEqual({ ...ok, paceFrom: "6:30" });
   });
 
   it("erklärt Fehler am Feld", () => {

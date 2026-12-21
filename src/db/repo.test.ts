@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { AppDB, EXERCISE_LIBRARY } from "./db";
+import Dexie from "dexie";
+import { AppDB, EXERCISE_LIBRARY, RUN_FIELD_DEFAULTS, SCHEMA_V1 } from "./db";
 import { deleteRoutine, exportBackup, finishWorkout, importBackup, lastSessionSets, lastWorkingSet, startWorkout } from "./repo";
 
 let db: AppDB;
@@ -76,11 +77,32 @@ describe("Datenbank", () => {
   });
 
   it("Sicherung lässt sich exportieren und wieder einspielen", async () => {
-    await db.runs.add({ date: "2026-10-01", km: 5, seconds: 1500, note: null });
+    await db.runs.add({ ...RUN_FIELD_DEFAULTS, date: "2026-10-01", km: 5, seconds: 1500, note: null });
     const json = await exportBackup(db);
     await db.runs.clear();
     await importBackup(json, db);
     expect(await db.runs.count()).toBe(1);
     await expect(importBackup("{}", db)).rejects.toThrow();
+  });
+
+  it("Upgrade auf v3 ergänzt Sportart bei alten Läufen und Laufarten", async () => {
+    const name = "mig-" + Math.random();
+    const old = new Dexie(name);
+    old.version(1).stores(SCHEMA_V1);
+    old.version(2).stores({ runPlans: "++id, order", planDays: "date" });
+    await old.open();
+    await old.table("runs").add({ date: "2026-12-01", km: 5, seconds: 1800, note: null });
+    await old.table("runPlans").add({ name: "Zone 2", targetKind: "duration", targetValue: 2700, paceMin: null, paceMax: null, order: 0 });
+    old.close();
+    const d = new AppDB(name); await d.open();
+    expect(await d.runs.toArray()).toMatchObject([{ sport: "run", avgHr: null, hrZone: null, swimStyle: null }]);
+    expect(await d.runPlans.toArray()).toMatchObject([{ sport: "run", hrZone: null, incrementType: null, targetCap: null, lastIncreaseOn: null }]);
+  });
+
+  it("alte Sicherung ohne Sportart wird beim Einspielen ergänzt", async () => {
+    const json = JSON.stringify({ app: "tracker", version: 1, data: { runs: [{ date: "2026-12-01", km: 5, seconds: 1800, note: null }], runPlans: [{ name: "Z2", targetKind: "duration", targetValue: 2700, paceMin: null, paceMax: null, order: 0 }] } });
+    await importBackup(json, db);
+    expect((await db.runs.toArray())[0]).toMatchObject({ sport: "run", swimStyle: null, avgHr: null });
+    expect((await db.runPlans.toArray())[0]).toMatchObject({ sport: "run", hrZone: null });
   });
 });
