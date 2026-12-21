@@ -92,7 +92,7 @@ export function validateRunPlan(f: RunPlanForm): RunPlanErrors {
   return e;
 }
 
-export function runPlanFromForm(f: RunPlanForm): Omit<RunPlan, "id" | "order" | "lastIncreaseOn"> {
+export function runPlanFromForm(f: RunPlanForm): Omit<RunPlan, "id" | "order" | "lastIncreaseOn" | "previousTarget"> {
   const inc = hasIncrement(f);
   const run = f.sport === "run";
   return {

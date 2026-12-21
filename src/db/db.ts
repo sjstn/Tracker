@@ -9,7 +9,7 @@ export const RUN_FIELD_DEFAULTS = {
   sport: "run", avgHr: null, swimStyle: null, poolLength: null, laps: null, hrZone: null, hrZoneMin: null, hrZoneMax: null,
 } satisfies Partial<Run>;
 export const RUN_PLAN_FIELD_DEFAULTS = {
-  sport: "run", swimStyle: null, hrZone: null, incrementType: null, incrementValue: null, targetCap: null, lastIncreaseOn: null,
+  sport: "run", swimStyle: null, hrZone: null, incrementType: null, incrementValue: null, targetCap: null, lastIncreaseOn: null, previousTarget: null,
 } satisfies Partial<RunPlan>;
 /** Ergänzt fehlende Felder, vorhandene bleiben. */
 export const normalizeRun = <T extends object>(r: T) => ({ ...RUN_FIELD_DEFAULTS, ...r }) as T & typeof RUN_FIELD_DEFAULTS;

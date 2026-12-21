@@ -6,7 +6,7 @@ import { planCtx } from "../../db/schedule";
 import type { PlanDay, PlanItem, RunPlan, TrainingRef } from "../../db/types";
 import { addDays } from "../../lib/days";
 import { isoDate, niceDate } from "../../lib/format";
-import { describeGuidance, guidance, lastComparable } from "../../lib/endurance";
+import { describeGuidance, guidance, lastComparable, raisedHint } from "../../lib/endurance";
 import { sportLabel } from "../../lib/sports";
 import { useMaxHr } from "../useMaxHr";
 import { navigate } from "../../lib/router";
@@ -76,14 +76,14 @@ function emptyText(day?: PlanDay) {
 /** Sportart, Ziel mit Zone und die Orientierung aus dem letzten Mal mit Puls. */
 function RunPlanHint({ plan }: { plan: RunPlan }) {
   const maxHr = useMaxHr();
-  const lastWithHr = useLiveQuery(async () => {
-    const runs = await db.runs.filter((r) => r.runPlanId === plan.id && r.avgHr !== null).toArray();
-    return lastComparable(runs, { date: isoDate(), sport: plan.sport, runPlanId: plan.id!, swimStyle: plan.sport === "swim" ? plan.swimStyle : null });
-  }, [plan]);
+  const runs = useLiveQuery(() => db.runs.filter((r) => r.runPlanId === plan.id).toArray(), [plan.id]);
+  const lastWithHr = runs ? lastComparable(runs.filter((r) => r.avgHr !== null),
+    { date: isoDate(), sport: plan.sport, runPlanId: plan.id!, swimStyle: plan.sport === "swim" ? plan.swimStyle : null }) : null;
   const g = lastWithHr ? guidance(plan, lastWithHr) : null;
+  const raised = runs ? raisedHint(plan, runs) : null;
   return (
     <>
-      <p className="mt-1 text-sm text-soft">{sportLabel(plan.sport)} · {describeTarget(plan, maxHr)}</p>
+      <p className="mt-1 text-sm text-soft">{sportLabel(plan.sport)} · {describeTarget(plan, maxHr)}{raised ? ` (${raised})` : ""}</p>
       {g && lastWithHr && <p className="mt-1 text-sm text-soft">{describeGuidance(plan.sport, g, lastWithHr)}</p>}
     </>
   );

@@ -48,6 +48,8 @@ export interface RunPlan {
   targetCap: number | null;
   /** Tag der letzten Steigerung (YYYY-MM-DD), höchstens eine pro Kalenderwoche */
   lastIncreaseOn: string | null;
+  /** Ziel vor der letzten Steigerung, für den Hinweis „letztes Mal 45 min geschafft“ */
+  previousTarget?: number | null;
   order: number;
 }
 

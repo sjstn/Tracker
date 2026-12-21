@@ -6,7 +6,7 @@ import { findItem } from "../db/schedule";
 import type { Run, RunPlan, Sport, SwimStyle } from "../db/types";
 import { Button, Card, Field, Header, Input, NumberInput, Segments, Select, toast } from "../components/ui";
 import { useMaxHr } from "../components/useMaxHr";
-import { compareRuns, describeGuidance, guidance, lastComparable } from "../lib/endurance";
+import { compareRuns, describeGuidance, guidance, lastComparable, raisedHint } from "../lib/endurance";
 import { clock, fmtInput, fmtMinutes, fmtPace, isoDate, niceDate, num } from "../lib/format";
 import { zoneCheck, zoneRange } from "../lib/hrZones";
 import { back, navigate } from "../lib/router";
@@ -83,6 +83,7 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
   const zone = range && avgHr ? zoneCheck(avgHr, range.min, range.max) : null;
   const check = plan && km > 0 && seconds > 0 ? checkRun(plan, km, seconds) : null;
   const diff = last && km > 0 && seconds > 0 ? compareRuns(sport, last, km, seconds, avgHr) : null;
+  const raised = !id && plan ? raisedHint(plan, runs.filter((r) => r.runPlanId === plan.id)) : null;
   const title = id ? `${sportLabel(sport)} bearbeiten` : plan?.name ?? planned.label ?? sportLabel(sport);
 
   const save = async () => {
@@ -125,6 +126,7 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
             {id ? "Geplant war" : fixedPlan ? (!planned.date || planned.date === isoDate() ? "Heute geplant" : `Geplant am ${niceDate(planned.date)}`) : "Ziel"}
           </span>
           <span className="mt-0.5 block text-lg font-semibold tracking-tight">{describeTarget(plan, maxHr)}</span>
+          {raised && <span className="block text-sm text-ok">Gesteigert: {raised}</span>}
           {orient && lastWithHr && <span className="mt-1 block text-sm text-soft">{describeGuidance(sport, orient, lastWithHr)}</span>}
         </Card>
       )}

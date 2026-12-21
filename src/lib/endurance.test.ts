@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Run, RunPlan } from "../db/types";
-import { compareRuns, describeGuidance, guidance, lastComparable, nextTarget, zoneProgress } from "./endurance";
+import { compareRuns, describeGuidance, raisedHint, guidance, lastComparable, nextTarget, zoneProgress } from "./endurance";
 
 const plan = { id: 1, name: "Z2", order: 0, sport: "run", swimStyle: null, targetKind: "duration", targetValue: 2700, paceMin: null, paceMax: null,
   hrZone: 2, incrementType: "fixed", incrementValue: 300, targetCap: 3600, lastIncreaseOn: null } as RunPlan;
@@ -37,7 +37,7 @@ describe("compareRuns", () => {
 
 describe("nextTarget", () => {
   it("steigert einmal pro Kalenderwoche bis zur Obergrenze", () => {
-    expect(nextTarget(plan, { km: 5.2, seconds: 2700, date: "2026-12-14" }, "in")).toEqual({ targetValue: 3000, lastIncreaseOn: "2026-12-14" });
+    expect(nextTarget(plan, { km: 5.2, seconds: 2700, date: "2026-12-14" }, "in")).toEqual({ targetValue: 3000, lastIncreaseOn: "2026-12-14", previousTarget: 2700 });
     expect(nextTarget({ ...plan, lastIncreaseOn: "2026-12-14" }, { km: 5.2, seconds: 3000, date: "2026-12-16" }, "in")).toBeNull();
     expect(nextTarget({ ...plan, lastIncreaseOn: "2026-12-13" }, { km: 5.2, seconds: 2700, date: "2026-12-14" }, "in")?.targetValue).toBe(3000);
     expect(nextTarget(plan, { km: 5.2, seconds: 2700, date: "2026-12-14" }, "high")).toBeNull();
@@ -91,5 +91,22 @@ describe("describeGuidance", () => {
     expect(describeGuidance("run", { kind: "less", km: 5, durationSec: 2700 }, last)).toBe("Letztes Mal zu hoch, heute etwas langsamer: etwa 5 km in 45 min.");
     expect(describeGuidance("swim", { kind: "more", seconds: 1862, km: 1.5 }, run({ sport: "swim", km: 1.5 })))
       .toBe("Du hattest Luft: 1.500 m sind in etwa 31:02 drin (letztes Mal Ø 128, Zone bis 135).");
+  });
+});
+
+describe("Fixes aus der Prüfung", () => {
+  it("nachgetragene Einheit aus einer früheren Woche steigert nicht noch einmal", () => {
+    expect(nextTarget({ ...plan, lastIncreaseOn: "2026-12-15" }, { km: 5.2, seconds: 2700, date: "2026-12-09" }, "in")).toBeNull();
+  });
+  it("kleiner Prozent-Schritt steigert mindestens eine Rundungseinheit", () => {
+    expect(nextTarget({ ...plan, targetValue: 600, incrementType: "percent", incrementValue: 2 }, { km: 2, seconds: 600, date: "2026-12-14" }, "in")?.targetValue).toBe(660);
+    expect(nextTarget({ ...plan, sport: "swim", targetKind: "distance", targetValue: 0.5, incrementType: "percent", incrementValue: 1, targetCap: 1 }, { km: 0.5, seconds: 600, date: "2026-12-14" }, null)?.targetValue).toBe(0.525);
+  });
+  it("Hinweis nach Steigerung, bis die nächste Einheit eingetragen ist", () => {
+    const raised = { ...plan, targetValue: 3000, previousTarget: 2700, lastIncreaseOn: "2026-12-14" };
+    expect(raisedHint(raised, [run({ date: "2026-12-14" })])).toBe("letztes Mal 45 min geschafft");
+    expect(raisedHint(raised, [run({ date: "2026-12-14" }), run({ id: 2, date: "2026-12-16" })])).toBeNull();
+    expect(raisedHint({ ...raised, sport: "swim", targetKind: "distance", previousTarget: 1.5 }, [])).toBe("letztes Mal 1.500 m geschafft");
+    expect(raisedHint(plan, [])).toBeNull();
   });
 });

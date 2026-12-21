@@ -51,13 +51,23 @@ export function nextTarget(
   plan: RunPlan,
   run: Pick<Run, "km" | "seconds" | "date">,
   zone: "in" | "high" | "low" | null,
-): { targetValue: number; lastIncreaseOn: string } | null {
+): { targetValue: number; lastIncreaseOn: string; previousTarget: number } | null {
   if (!plan.incrementType || !plan.incrementValue || plan.targetCap === null || plan.targetKind === "none") return null;
   if (zone === "high" || !checkRun(plan, run.km, run.seconds).reached) return null;
-  if (plan.lastIncreaseOn && mondayOf(plan.lastIncreaseOn) === mondayOf(run.date)) return null;
+  // Nur eine Steigerung pro Kalenderwoche; nachgetragene Einheiten aus früheren Wochen steigern nicht nachträglich
+  if (plan.lastIncreaseOn && mondayOf(run.date) <= mondayOf(plan.lastIncreaseOn)) return null;
   const raw = plan.incrementType === "percent" ? plan.targetValue * (1 + plan.incrementValue / 100) : plan.targetValue + plan.incrementValue;
-  const next = Math.min(roundTarget(plan, raw), plan.targetCap);
-  return next > plan.targetValue ? { targetValue: next, lastIncreaseOn: run.date } : null;
+  // Mindestens eine Rundungseinheit, sonst bleibt ein kleiner Prozent-Schritt für immer hängen
+  const unit = plan.targetKind === "duration" ? 60 : plan.sport === "swim" ? 0.025 : 0.1;
+  const next = Math.min(Math.max(roundTarget(plan, raw), roundTarget(plan, plan.targetValue + unit)), plan.targetCap);
+  return next > plan.targetValue ? { targetValue: next, lastIncreaseOn: run.date, previousTarget: plan.targetValue } : null;
+}
+
+/** Nach einer Steigerung, bis zur nächsten Einheit der Art: „letztes Mal 45 min geschafft“. */
+export function raisedHint(plan: RunPlan, runsOfPlan: Pick<Run, "date">[]): string | null {
+  const prev = plan.previousTarget;
+  if (prev == null || !plan.lastIncreaseOn || runsOfPlan.some((r) => r.date > plan.lastIncreaseOn!)) return null;
+  return `letztes Mal ${plan.targetKind === "duration" ? fmtMinutes(prev) : fmtDistance(plan.sport, prev)} geschafft`;
 }
 
 const HEADROOM = 5;      // Schläge Luft bis zur Zonen-Obergrenze für "mehr"
