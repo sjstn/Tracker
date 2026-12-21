@@ -21,7 +21,7 @@ type Step = SetupStep;
 
 const aboutFrom = (d: SetupDraft): AboutForm => ({
   name: d.name ?? "", height: fmtInput(d.heightCm), ageMode: d.birthDate ? "date" : "age",
-  age: fmtInput(d.age), birthDate: d.birthDate ?? "", weight: "",
+  age: fmtInput(d.age), birthDate: d.birthDate ?? "", weight: "", maxHr: fmtInput(d.maxHr),
 });
 
 export function Setup({ startAt }: { startAt?: string }) {
@@ -109,7 +109,7 @@ export function Setup({ startAt }: { startAt?: string }) {
     if (busy) return;
     if (step === "about") {
       setAbout(aboutFrom(start.draft));
-      setDraft({ ...draft, name: start.draft.name, heightCm: start.draft.heightCm, age: start.draft.age, birthDate: start.draft.birthDate, weightKg: null, maxHr: null });
+      setDraft({ ...draft, name: start.draft.name, heightCm: start.draft.heightCm, age: start.draft.age, birthDate: start.draft.birthDate, weightKg: null, maxHr: start.draft.maxHr });
       go(nextAfter("about"));
     } else if (step === "rules") { setDraft({ ...draft, progression: start.draft.progression }); go("preset"); }
     else if (step === "week") await afterWeek({ ...draft, week: presetWeek.map((d) => [...d]), shiftMode: start.draft.shiftMode });
@@ -125,7 +125,7 @@ export function Setup({ startAt }: { startAt?: string }) {
   const no = counted.includes(step) ? counted.indexOf(step) + 1 : undefined;
   const labels: Record<Step, string> = {
     welcome: "Los geht's", focus: "Weiter", about: "Weiter", rules: "Passt so", preset: "Weiter",
-    week: runNames.length ? "Weiter" : "Fertig", runs: "Fertig", done: "Zur Startseite",
+    week: steps.includes("runs") && runNames.length ? "Weiter" : "Fertig", runs: "Fertig", done: "Zur Startseite",
   };
   const canSkip = step === "about" || step === "rules" || step === "week" || step === "runs";
   const known = {
@@ -152,7 +152,10 @@ export function Setup({ startAt }: { startAt?: string }) {
       <div className="flex-1 pt-4">
         {step === "welcome" && <Welcome />}
         {step === "focus" && <StepFocus value={draft.focus} onChange={(focus) => {
-          setDraft({ ...draft, focus });
+          if (focus === draft.focus) return;
+          // Bei Gym ist das Max-HF-Feld unsichtbar: alten Wert zurücksetzen, damit kein verstecktes Feld blockiert
+          if (focus === "gym") { setAbout({ ...about, maxHr: fmtInput(start.draft.maxHr) }); setDraft({ ...draft, focus, maxHr: start.draft.maxHr }); }
+          else setDraft({ ...draft, focus });
           if (preset !== "keep") setPreset(presetsFor(focus)[0].id);
         }} />}
         {step === "about" && <StepAbout value={about} onChange={setAbout} errors={tried ? aboutCheck.errors : {}} lastWeight={start.lastWeight} showMaxHr={draft.focus !== "gym"} />}

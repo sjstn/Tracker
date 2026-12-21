@@ -41,7 +41,7 @@ export function StepAbout({ value, onChange, errors, lastWeight, showMaxHr = fal
           <NumberInput value={value.weight} onChange={(v) => set({ weight: v })} placeholder={lastWeight ? fmt(lastWeight) : "80"} className="tnum" />{err("weight")}
         </Field>
         {showMaxHr && (
-          <Field label="Max. Herzfrequenz (optional)" hint="Steht in Garmin Connect. Leer lassen, dann schätzt die App sie aus deinem Alter.">
+          <Field label="Max. Herzfrequenz (optional)" hint="Steht in Garmin Connect. Ohne Eintrag schätzt die App sie aus deinem Alter.">
             <NumberInput value={value.maxHr ?? ""} onChange={(v) => set({ maxHr: v })} decimal={false} placeholder="z. B. 188" className="tnum" />{err("maxHr")}
           </Field>
         )}

@@ -135,7 +135,7 @@ describe("Assistent speichern", () => {
   it("ohne Fokus bleibt Hybrid, Max-HF leer lässt die alte stehen", async () => {
     const db = await freshDb();
     await db.settings.put({ ...(await getSettings(db)), maxHr: 190 });
-    expect((await loadSetupDraft(db)).draft).toMatchObject({ focus: "hybrid", maxHr: null });
+    expect((await loadSetupDraft(db)).draft).toMatchObject({ focus: "hybrid", maxHr: 190 });
     await completeSetup(await draftFor(db), isoDate(), db);
     expect(await getSettings(db)).toMatchObject({ focus: "hybrid", maxHr: 190 });
   });

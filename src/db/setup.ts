@@ -37,7 +37,7 @@ export async function loadSetupDraft(database: AppDB = db): Promise<SetupStart> 
       name: s.name, heightCm: s.heightCm, age: currentAge(s), birthDate: s.birthDate, weightKg: null,
       progression: progressionDefaults(s), week, shiftMode: s.shiftMode,
       runTargets: Object.fromEntries(runPlans.map((p) => [nameKey(p.name), formFromRunPlan(p)])),
-      focus: s.focus, maxHr: null,
+      focus: s.focus, maxHr: s.maxHr,
     },
     routines, runPlans, hasWeek: week.some((d) => d.length > 0), lastWeight: last?.weight ?? null,
   };
