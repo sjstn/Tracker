@@ -28,13 +28,13 @@ describe("Alter", () => {
 describe("validateAbout", () => {
   it("liest gültige Werte mit Komma und Namen", () => {
     expect(validateAbout(form({ name: " Justin ", height: "182", age: "35", weight: "82,4" }), now)).toEqual({
-      values: { name: "Justin", heightCm: 182, age: 35, birthDate: null, weightKg: 82.4 }, errors: {},
+      values: { name: "Justin", heightCm: 182, age: 35, birthDate: null, weightKg: 82.4, maxHr: null }, errors: {},
     });
   });
 
   it("leere Felder bedeuten nicht ändern", () => {
     expect(validateAbout(form({ age: " " }), now)).toEqual({
-      values: { name: null, heightCm: null, age: null, birthDate: null, weightKg: null }, errors: {},
+      values: { name: null, heightCm: null, age: null, birthDate: null, weightKg: null, maxHr: null }, errors: {},
     });
   });
 
@@ -53,5 +53,14 @@ describe("validateAbout", () => {
     expect(validateAbout(form({ ageMode: "date", birthDate: "2027-01-01" }), now).errors.birthDate).toBeTruthy();
     expect(validateAbout(form({ ageMode: "date", birthDate: "2020-01-01" }), now).errors.birthDate).toContain("10");
     expect(validateAbout(form({ ageMode: "date", birthDate: "" }), now)).toMatchObject({ values: { birthDate: null }, errors: {} });
+  });
+});
+
+describe("validateAbout Max-HF", () => {
+  const base: AboutForm = { name: "", height: "", ageMode: "age", age: "", birthDate: "", weight: "" };
+  it("optional, sonst 120 bis 230", () => {
+    expect(validateAbout(base).values.maxHr).toBeNull();
+    expect(validateAbout({ ...base, maxHr: "188" }).values.maxHr).toBe(188);
+    expect(validateAbout({ ...base, maxHr: "300" }).errors.maxHr).toContain("120");
   });
 });

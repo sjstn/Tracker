@@ -14,13 +14,14 @@ import { defaultRunForm, nameKey, type DraftRef, PRESETS, runPlanNames, uniqueNa
 import { validateAbout, type AboutForm } from "../lib/profile";
 import { back, navigate } from "../lib/router";
 import { validateRunPlan } from "../lib/runTarget";
+import { presetsFor, refKindsFor, setupSteps, type SetupStep } from "../lib/onboarding";
+import { StepFocus } from "../components/setup/StepFocus";
 
-type Step = "welcome" | "about" | "rules" | "preset" | "week" | "runs" | "done";
-const STEP_NO: Partial<Record<Step, number>> = { about: 1, rules: 2, preset: 3, week: 4, runs: 5 };
+type Step = SetupStep;
 
 const aboutFrom = (d: SetupDraft): AboutForm => ({
   name: d.name ?? "", height: fmtInput(d.heightCm), ageMode: d.birthDate ? "date" : "age",
-  age: fmtInput(d.age), birthDate: d.birthDate ?? "", weight: "",
+  age: fmtInput(d.age), birthDate: d.birthDate ?? "", weight: "", maxHr: fmtInput(d.maxHr),
 });
 
 export function Setup({ startAt }: { startAt?: string }) {
@@ -40,7 +41,7 @@ export function Setup({ startAt }: { startAt?: string }) {
     setStart(loaded);
     setDraft(loaded.draft);
     setAbout(aboutFrom(loaded.draft));
-    setPreset(loaded.hasWeek ? "keep" : "hybrid");
+    setPreset(loaded.hasWeek ? "keep" : presetsFor(loaded.draft.focus)[0].id);
   }, [loaded, start]);
   if (!start || !draft) return null;
 
@@ -56,6 +57,8 @@ export function Setup({ startAt }: { startAt?: string }) {
     for (const name of runPlanNames(d.week)) runTargets[nameKey(name)] ??= defaultRunForm(name, existingRun(name));
     return { ...d, runTargets };
   };
+  const steps = setupSteps(draft.focus);
+  const nextAfter = (s: Step): Step => steps[steps.indexOf(s) + 1] ?? "done";
   const finish = async (d: SetupDraft) => {
     setBusy(true);
     try { await completeSetup(d); setDraft(d); go("done"); }
@@ -64,7 +67,7 @@ export function Setup({ startAt }: { startAt?: string }) {
   };
   const afterWeek = async (d: SetupDraft) => {
     const full = withRunTargets(d);
-    if (runPlanNames(full.week).length) { setDraft(full); go("runs"); } else await finish(full);
+    if (steps.includes("runs") && runPlanNames(full.week).length) { setDraft(full); go("runs"); } else await finish(full);
   };
 
   const runNames = runPlanNames(draft.week);
@@ -77,12 +80,13 @@ export function Setup({ startAt }: { startAt?: string }) {
 
   const next = async () => {
     if (busy) return;
-    if (step === "welcome") go("about");
+    if (step === "welcome") go("focus");
+    else if (step === "focus") go("about");
     else if (step === "about") {
       setTried(true);
       if (hasErrors(aboutCheck.errors)) { toast("Bitte die markierten Felder prüfen."); return; }
       setDraft({ ...draft, ...aboutCheck.values });
-      go("rules");
+      go(nextAfter("about"));
     } else if (step === "rules") go("preset");
     else if (step === "preset") {
       const p = PRESETS.find((x) => x.id === preset);
@@ -105,8 +109,8 @@ export function Setup({ startAt }: { startAt?: string }) {
     if (busy) return;
     if (step === "about") {
       setAbout(aboutFrom(start.draft));
-      setDraft({ ...draft, name: start.draft.name, heightCm: start.draft.heightCm, age: start.draft.age, birthDate: start.draft.birthDate, weightKg: null });
-      go("rules");
+      setDraft({ ...draft, name: start.draft.name, heightCm: start.draft.heightCm, age: start.draft.age, birthDate: start.draft.birthDate, weightKg: null, maxHr: start.draft.maxHr });
+      go(nextAfter("about"));
     } else if (step === "rules") { setDraft({ ...draft, progression: start.draft.progression }); go("preset"); }
     else if (step === "week") await afterWeek({ ...draft, week: presetWeek.map((d) => [...d]), shiftMode: start.draft.shiftMode });
     else if (step === "runs") await finish(withRunTargets({ ...draft, runTargets: start.draft.runTargets }));
@@ -116,10 +120,12 @@ export function Setup({ startAt }: { startAt?: string }) {
     navigate("home", true);
   };
 
-  const no = STEP_NO[step];
+  // Fortschritt ohne Willkommen und Fertig; Gym und Cardio haben einen Schritt weniger
+  const counted: Step[] = steps.filter((s) => s !== "welcome" && s !== "done");
+  const no = counted.includes(step) ? counted.indexOf(step) + 1 : undefined;
   const labels: Record<Step, string> = {
-    welcome: "Los geht's", about: "Weiter", rules: "Passt so", preset: "Weiter",
-    week: runNames.length ? "Weiter" : "Fertig", runs: "Fertig", done: "Zur Startseite",
+    welcome: "Los geht's", focus: "Weiter", about: "Weiter", rules: "Passt so", preset: "Weiter",
+    week: steps.includes("runs") && runNames.length ? "Weiter" : "Fertig", runs: "Fertig", done: "Zur Startseite",
   };
   const canSkip = step === "about" || step === "rules" || step === "week" || step === "runs";
   const known = {
@@ -135,22 +141,29 @@ export function Setup({ startAt }: { startAt?: string }) {
             className="flex h-11 w-11 items-center justify-center rounded-lg text-2xl text-soft hover:bg-surface-2">‹</button>
           {no !== undefined ? (
             <>
-              <div className="h-1.5 flex-1 rounded-full bg-surface-2" role="progressbar" aria-label="Fortschritt" aria-valuemin={1} aria-valuemax={5} aria-valuenow={no}>
-                <div className="h-1.5 rounded-full bg-plate transition-all" style={{ width: `${no * 20}%` }} />
+              <div className="h-1.5 flex-1 rounded-full bg-surface-2" role="progressbar" aria-label="Fortschritt" aria-valuemin={1} aria-valuemax={counted.length} aria-valuenow={no}>
+                <div className="h-1.5 rounded-full bg-plate transition-all" style={{ width: `${(no / counted.length) * 100}%` }} />
               </div>
-              <span className="w-8 text-right text-xs text-soft tnum">{no}/5</span>
+              <span className="w-8 text-right text-xs text-soft tnum">{no}/{counted.length}</span>
             </>
           ) : <div className="flex-1" />}
         </div>
       )}
       <div className="flex-1 pt-4">
         {step === "welcome" && <Welcome />}
-        {step === "about" && <StepAbout value={about} onChange={setAbout} errors={tried ? aboutCheck.errors : {}} lastWeight={start.lastWeight} />}
+        {step === "focus" && <StepFocus value={draft.focus} onChange={(focus) => {
+          if (focus === draft.focus) return;
+          // Bei Gym ist das Max-HF-Feld unsichtbar: alten Wert zurücksetzen, damit kein verstecktes Feld blockiert
+          if (focus === "gym") { setAbout({ ...about, maxHr: fmtInput(start.draft.maxHr) }); setDraft({ ...draft, focus, maxHr: start.draft.maxHr }); }
+          else setDraft({ ...draft, focus });
+          if (preset !== "keep") setPreset(presetsFor(focus)[0].id);
+        }} />}
+        {step === "about" && <StepAbout value={about} onChange={setAbout} errors={tried ? aboutCheck.errors : {}} lastWeight={start.lastWeight} showMaxHr={draft.focus !== "gym"} />}
         {step === "rules" && <StepRules value={draft.progression} onChange={(progression) => setDraft({ ...draft, progression })} />}
-        {step === "preset" && <StepPreset value={preset} onChange={setPreset} currentWeek={start.hasWeek ? start.draft.week : null} />}
+        {step === "preset" && <StepPreset value={preset} onChange={setPreset} currentWeek={start.hasWeek ? start.draft.week : null} presets={presetsFor(draft.focus)} />}
         {step === "week" && (
           <StepWeek week={draft.week} onChange={(week) => setDraft({ ...draft, week })} mode={draft.shiftMode}
-            onMode={(shiftMode) => setDraft({ ...draft, shiftMode })} routines={known.routines} runPlans={known.runPlans} />
+            onMode={(shiftMode) => setDraft({ ...draft, shiftMode })} routines={known.routines} runPlans={known.runPlans} kinds={refKindsFor(draft.focus)} />
         )}
         {step === "runs" && <StepRuns names={runNames} value={draft.runTargets} onChange={(runTargets) => setDraft({ ...draft, runTargets })} errors={tried ? runErrors : {}} />}
         {step === "done" && <StepDone week={draft.week} name={draft.name} />}
@@ -169,7 +182,7 @@ function Welcome() {
     <div className="pt-12 text-center">
       <div aria-hidden className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-tint text-3xl ring-1 ring-plate/30">🏋️</div>
       <h1 className="mt-5 text-2xl font-semibold tracking-tight">Willkommen bei Tracker</h1>
-      <p className="mt-3 text-sm text-soft">In zwei Minuten eingerichtet: ein paar Angaben zu dir, deine Trainingsregeln und deine Woche. Danach schlägt dir die App jeden Tag das passende Training vor.</p>
+      <p className="mt-3 text-sm text-soft">In zwei Minuten eingerichtet: was du trainierst, ein paar Angaben zu dir und deine Woche. Danach schlägt dir die App jeden Tag das passende Training vor.</p>
       <p className="mt-4 text-xs text-soft">Alle Daten bleiben auf diesem Gerät.</p>
     </div>
   );

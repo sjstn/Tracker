@@ -22,8 +22,9 @@ export interface AboutForm {
   age: string;
   birthDate: string; // YYYY-MM-DD aus dem Datumsfeld
   weight: string;
+  maxHr?: string;
 }
-type AboutField = "name" | "height" | "age" | "birthDate" | "weight";
+type AboutField = "name" | "height" | "age" | "birthDate" | "weight" | "maxHr";
 export type AboutErrors = Partial<Record<AboutField, string>>;
 export interface AboutValues {
   name: string | null;
@@ -31,11 +32,14 @@ export interface AboutValues {
   age: number | null;
   birthDate: string | null;
   weightKg: number | null;
+  maxHr: number | null;
 }
 
+const roundOrNull = (n: number | null) => (n === null ? null : Math.round(n));
 const NAME_MAX = 40;
 const AGE_MIN = 10, AGE_MAX = 100;
-const RANGES: Record<"height" | "age" | "weight", [number, number, string]> = {
+const RANGES: Record<"height" | "age" | "weight" | "maxHr", [number, number, string]> = {
+  maxHr: [120, 230, "Max-HF zwischen 120 und 230, z. B. 188."],
   height: [100, 250, "Größe zwischen 100 und 250 cm, z. B. 180."],
   age: [AGE_MIN, AGE_MAX, `Alter zwischen ${AGE_MIN} und ${AGE_MAX} Jahren.`],
   weight: [20, 400, "Gewicht zwischen 20 und 400 kg, z. B. 82,4."],
@@ -44,8 +48,8 @@ const RANGES: Record<"height" | "age" | "weight", [number, number, string]> = {
 /** Leere Felder = nicht ändern; sonst muss der Wert gültig sein. Je nach Modus zählt Alter oder Geburtsdatum. */
 export function validateAbout(f: AboutForm, now = new Date()): { values: AboutValues; errors: AboutErrors } {
   const errors: AboutErrors = {};
-  const read = (k: "height" | "age" | "weight"): number | null => {
-    if (!f[k].trim()) return null;
+  const read = (k: "height" | "age" | "weight" | "maxHr"): number | null => {
+    if (!f[k]?.trim()) return null;
     const n = num(f[k]);
     const [min, max, msg] = RANGES[k];
     if (!(n >= min && n <= max)) { errors[k] = msg; return null; }
@@ -68,7 +72,7 @@ export function validateAbout(f: AboutForm, now = new Date()): { values: AboutVa
   }
 
   return {
-    values: { name: name && !errors.name ? name : null, heightCm: read("height"), age, birthDate, weightKg: read("weight") },
+    values: { name: name && !errors.name ? name : null, heightCm: read("height"), age, birthDate, weightKg: read("weight"), maxHr: roundOrNull(read("maxHr")) },
     errors,
   };
 }

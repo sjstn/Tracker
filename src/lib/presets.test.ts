@@ -11,7 +11,7 @@ const hybrid = PRESETS.find((p) => p.id === "hybrid")!.week;
 
 describe("Vorlagen", () => {
   it("haben je sieben Tage und eindeutige IDs", () => {
-    expect(PRESETS.map((p) => p.id)).toEqual(["hybrid", "ppl", "fullbody", "running", "empty"]);
+    expect(PRESETS.map((p) => p.id)).toEqual(["hybrid", "ppl", "fullbody", "running", "runbike", "fullbody3", "empty"]);
     PRESETS.forEach((p) => expect(p.week).toHaveLength(7));
   });
 
