@@ -5,11 +5,13 @@ import { useEffect, useState } from "react";
 import { db, getSettings, RUN_PLAN_FIELD_DEFAULTS } from "../db/db";
 import { deleteRoutine, startWorkout } from "../db/repo";
 import { refInUse } from "../db/schedule";
-import type { RoutineExercise, SetTemplate, Settings } from "../db/types";
+import type { RoutineExercise, SetTemplate, Settings, Sport } from "../db/types";
 import { ExercisePicker } from "../components/ExercisePicker";
 import { WeekTemplateEditor } from "../components/plan/WeekTemplateEditor";
 import { Marker } from "../components/plan/Marker";
-import { Button, Card, Empty, Header, Input, NumberInput, Section, Select, toast } from "../components/ui";
+import { Button, Card, Empty, Header, Input, NumberInput, Section, Segments, Select, toast } from "../components/ui";
+import { useMaxHr } from "../components/useMaxHr";
+import { sportLabel, SPORTS } from "../lib/sports";
 import { describeTarget } from "../lib/runTarget";
 import { fmtInput, num } from "../lib/format";
 import { back, navigate } from "../lib/router";
@@ -25,6 +27,8 @@ export function Routines() {
   const runPlans = useLiveQuery(() => db.runPlans.orderBy("order").toArray(), []);
   const [name, setName] = useState("");
   const [runName, setRunName] = useState("");
+  const [runSport, setRunSport] = useState<Sport>("run");
+  const maxHr = useMaxHr();
   if (!routines || !runPlans) return null;
 
   const create = async () => {
@@ -36,8 +40,8 @@ export function Routines() {
   };
   const createRunPlan = async () => {
     const n = runName.trim();
-    if (!n) { toast("Gib der Laufart einen Namen, z. B. Longrun."); return; }
-    const id = await db.runPlans.add({ ...RUN_PLAN_FIELD_DEFAULTS, name: n, targetKind: "duration", targetValue: 45 * 60, paceMin: null, paceMax: null, order: runPlans.length });
+    if (!n) { toast("Gib der Art einen Namen, z. B. Rad Zone 2."); return; }
+    const id = await db.runPlans.add({ ...RUN_PLAN_FIELD_DEFAULTS, sport: runSport, name: n, targetKind: "duration", targetValue: 45 * 60, paceMin: null, paceMax: null, order: runPlans.length });
     setRunName("");
     navigate(`runplan/${id}`);
   };
@@ -80,8 +84,8 @@ export function Routines() {
           <Button variant="primary" onClick={create}>Anlegen</Button>
         </div>
       </Section>
-      <Section title="Laufen">
-        {!runPlans.length && <Empty>Noch keine Laufart. Leg unten z. B. „Zone 2“ oder „Longrun“ an.</Empty>}
+      <Section title="Ausdauer">
+        {!runPlans.length && <Empty>Noch keine Ausdauer-Art. Leg unten z. B. „Zone 2“, „Longrun“ oder „Rad Zone 2“ an.</Empty>}
         {runPlans.length > 0 && (
           <Card>
             <ul className="divide-y divide-line">
@@ -89,16 +93,22 @@ export function Routines() {
                 <li key={p.id}>
                   <button type="button" onClick={() => navigate(`runplan/${p.id}`)} className="flex min-h-13 w-full items-center gap-3 px-4 py-2 text-left">
                     <Marker kind="runPlan" />
-                    <span className="flex-1 text-sm font-medium">{p.name}</span>
-                    <span className="text-xs text-soft">{describeTarget(p)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium">{p.name} <span className="font-normal text-soft">· {sportLabel(p.sport)}</span></span>
+                      <span className="block text-xs text-soft">{describeTarget(p, maxHr)}</span>
+                    </span>
                   </button>
                 </li>
               ))}
             </ul>
           </Card>
         )}
-        <div className="mt-3 flex gap-2">
-          <Input placeholder="Neue Laufart, z. B. Longrun" value={runName} onChange={(e) => setRunName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && createRunPlan()} aria-label="Name der neuen Laufart" />
+        <div className="mt-3">
+          <Segments label="Sportart der neuen Art" value={runSport} onChange={setRunSport} cols={2}
+            options={SPORTS.map((s) => [s.id, s.label] as const)} />
+        </div>
+        <div className="mt-2 flex gap-2">
+          <Input placeholder="Neue Ausdauer-Art, z. B. Rad Zone 2" value={runName} onChange={(e) => setRunName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && createRunPlan()} aria-label="Name der neuen Ausdauer-Art" />
           <Button variant="primary" onClick={createRunPlan}>Anlegen</Button>
         </div>
       </Section>

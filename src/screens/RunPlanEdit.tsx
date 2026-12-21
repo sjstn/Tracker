@@ -2,38 +2,56 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
 import { db } from "../db/db";
 import { deleteRunPlan, refInUse } from "../db/schedule";
-import { Button, Empty, Field, Header, Input, NumberInput, toast } from "../components/ui";
+import type { HrZone, Sport } from "../db/types";
+import { Button, Card, Empty, Field, Header, Input, NumberInput, Segments, toast } from "../components/ui";
+import { useMaxHr } from "../components/useMaxHr";
+import { zoneProgress } from "../lib/endurance";
+import { zoneRange } from "../lib/hrZones";
 import { formFromRunPlan, runPlanFromForm, validateRunPlan, type RunPlanForm } from "../lib/runTarget";
 import { back, navigate } from "../lib/router";
+import { SPORTS, SWIM_STYLES, tempo } from "../lib/sports";
+
+const SPORT_OPTIONS = SPORTS.map((s) => [s.id, s.label] as const);
+const ZONE_OPTIONS = [["", "keine"], ...([1, 2, 3, 4, 5] as const).map((z) => [`${z}`, `${z}`] as const)] as const;
 
 export function RunPlanEdit({ id }: { id: number }) {
   const plan = useLiveQuery(async () => (await db.runPlans.get(id)) ?? null, [id]);
+  const runs = useLiveQuery(() => db.runs.filter((r) => r.runPlanId === id).toArray(), [id]);
+  const maxHr = useMaxHr();
   const [f, setF] = useState<RunPlanForm | null>(null);
   const [tried, setTried] = useState(false);
   useEffect(() => { if (plan && !f) setF(formFromRunPlan(plan)); }, [plan, f]);
 
   if (plan === undefined) return null;
-  if (!plan) return <div><Header title="Laufart" onBack /><Empty>Diese Laufart gibt es nicht mehr.</Empty></div>;
+  if (!plan) return <div><Header title="Ausdauer-Art" onBack /><Empty>Diese Ausdauer-Art gibt es nicht mehr.</Empty></div>;
   if (!f) return null;
 
   const errors = validateRunPlan(f);
   const shown = tried ? errors : {};
   const set = (patch: Partial<RunPlanForm>) => setF({ ...f, ...patch });
+  const swim = f.sport === "swim";
   const save = async () => {
     setTried(true);
     if (Object.keys(errors).length) return;
     await db.runPlans.update(id, runPlanFromForm(f));
-    toast("Laufart gespeichert");
+    toast("Gespeichert");
     back("routines");
   };
   const remove = async () => {
     const inUse = await refInUse({ kind: "runPlan", id });
     if (!confirm(inUse ? `„${plan.name}“ steckt in deiner Woche und wird dort entfernt. Löschen?` : `„${plan.name}“ löschen?`)) return;
     await deleteRunPlan(id);
-    toast("Laufart gelöscht");
+    toast("Gelöscht");
     navigate("routines", true);
   };
   const err = (k: keyof RunPlanForm) => shown[k] && <span className="mt-1 block text-xs text-danger">{shown[k]}</span>;
+  const unit = f.targetKind === "duration" ? "min" : swim ? "m" : "km";
+  const range = f.hrZone && maxHr ? zoneRange(maxHr, Number(f.hrZone) as HrZone) : null;
+  const progress = plan.hrZone && runs ? zoneProgress(runs.filter((r) => r.sport === plan.sport)) : null;
+  const fmtProgress = (secPerKm: number) => {
+    const t = tempo(plan.sport, 1, secPerKm);
+    return t ? `${t.value} ${t.unit}` : "";
+  };
 
   return (
     <div>
@@ -41,35 +59,88 @@ export function RunPlanEdit({ id }: { id: number }) {
       <div className="grid gap-4">
         <Field label="Name"><Input value={f.name} onChange={(e) => set({ name: e.target.value })} />{err("name")}</Field>
 
+        <Segments label="Sportart" value={f.sport} options={SPORT_OPTIONS} cols={2}
+          onChange={(sport: Sport) => set({
+            sport, swimStyle: "",
+            // Distanzen passen nicht über Sportarten hinweg (km ↔ m), Pace gibt es nur beim Laufen
+            ...(f.targetKind === "distance" ? { target: "", increment: "", cap: "" } : {}),
+            ...(sport !== "run" ? { paceFrom: "", paceTo: "" } : {}),
+          })} />
+
+        {swim && (
+          <Segments label="Stil" value={f.swimStyle} cols={3}
+            options={[["", "beim Eintragen"], ...SWIM_STYLES.map((s) => [s.id, s.label] as const)]}
+            onChange={(swimStyle) => set({ swimStyle })} />
+        )}
+
+        <Segments label="Ziel" value={f.targetKind} options={[["duration", "Dauer"], ["distance", "Distanz"], ["none", "keins"]]}
+          onChange={(targetKind) => set({ targetKind, target: targetKind === "none" ? "" : f.target, increment: "", cap: "", incrementType: targetKind === "none" ? "" : f.incrementType })} />
+
+        {f.targetKind !== "none" && (
+          <Field label={f.targetKind === "duration" ? "Dauer in Minuten" : swim ? "Distanz in Metern" : "Distanz in km"}>
+            <NumberInput value={f.target} onChange={(v) => set({ target: v })} decimal={f.targetKind === "distance" && !swim}
+              placeholder={f.targetKind === "duration" ? "45" : swim ? "1500" : "10"} className="tnum" />
+            {err("target")}
+          </Field>
+        )}
+
         <div>
-          <span id="kind-label" className="mb-1.5 block text-sm font-medium">Ziel</span>
-          <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-surface-2 p-0.5 text-sm font-medium" role="radiogroup" aria-labelledby="kind-label">
-            {([["duration", "Dauer"], ["distance", "Distanz"]] as const).map(([k, l]) => (
-              <button key={k} type="button" role="radio" aria-checked={f.targetKind === k} onClick={() => set({ targetKind: k })}
-                className={`min-h-10 rounded-md ${f.targetKind === k ? "bg-surface shadow-sm" : "text-soft"}`}>{l}</button>
-            ))}
-          </div>
+          <Segments label="Pulszone" value={f.hrZone} options={ZONE_OPTIONS} onChange={(hrZone) => set({ hrZone })} />
+          {f.hrZone && (
+            <span className="mt-1 block text-xs text-soft">
+              {range ? `Zone ${f.hrZone}: ${range.min}–${range.max} Schläge/min` : "Trag im Profil dein Alter oder deine Max-HF ein, dann siehst du die Schläge."}
+            </span>
+          )}
         </div>
 
-        <Field label={f.targetKind === "duration" ? "Dauer in Minuten" : "Distanz in km"}>
-          <NumberInput value={f.target} onChange={(v) => set({ target: v })} decimal={f.targetKind === "distance"} placeholder={f.targetKind === "duration" ? "45" : "10"} className="tnum" />
-          {err("target")}
-        </Field>
-
-        <div>
-          <span className="mb-1.5 block text-sm font-medium">Pace in min/km <span className="font-normal text-soft">(optional)</span></span>
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-            <Input aria-label="Pace von" inputMode="decimal" placeholder="6:15" value={f.paceFrom} onChange={(e) => set({ paceFrom: e.target.value })} className="tnum" />
-            <span className="text-soft">–</span>
-            <Input aria-label="Pace bis" inputMode="decimal" placeholder="6:45" value={f.paceTo} onChange={(e) => set({ paceTo: e.target.value })} className="tnum" />
+        {f.sport === "run" && (
+          <div>
+            <span className="mb-1.5 block text-sm font-medium">Pace in min/km <span className="font-normal text-soft">(optional)</span></span>
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+              <Input aria-label="Pace von" inputMode="decimal" placeholder="6:15" value={f.paceFrom} onChange={(e) => set({ paceFrom: e.target.value })} className="tnum" />
+              <span className="text-soft">–</span>
+              <Input aria-label="Pace bis" inputMode="decimal" placeholder="6:45" value={f.paceTo} onChange={(e) => set({ paceTo: e.target.value })} className="tnum" />
+            </div>
+            {err("paceFrom")}{err("paceTo")}
+            <span className="mt-1 block text-xs text-soft">Komma oder Punkt geht auch: 6,15 = 6:15 min/km.</span>
           </div>
-          {err("paceFrom")}{err("paceTo")}
-          <span className="mt-1 block text-xs text-soft">Komma oder Punkt geht auch: 6,15 = 6:15 min/km.</span>
-        </div>
+        )}
+
+        {f.targetKind !== "none" && (
+          <div className="grid gap-3">
+            <Segments label="Steigerung" value={f.incrementType} options={[["", "keine"], ["fixed", `+ ${unit}`], ["percent", "+ %"]]}
+              onChange={(incrementType) => set({ incrementType })} />
+            {f.incrementType && (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <Field label={f.incrementType === "percent" ? "Schritt in %" : `Schritt in ${unit}`}>
+                    <NumberInput value={f.increment} onChange={(v) => set({ increment: v })} decimal={!swim && f.targetKind === "distance" || f.incrementType === "percent"}
+                      placeholder={f.incrementType === "percent" ? "10" : f.targetKind === "duration" ? "5" : swim ? "100" : "1"} className="tnum" />
+                    {err("increment")}
+                  </Field>
+                  <Field label={`bis höchstens (${unit})`}>
+                    <NumberInput value={f.cap} onChange={(v) => set({ cap: v })} decimal={!swim && f.targetKind === "distance"}
+                      placeholder={f.targetKind === "duration" ? "60" : swim ? "2500" : "15"} className="tnum" />
+                    {err("cap")}
+                  </Field>
+                </div>
+                <span className="-mt-1 block text-xs text-soft">
+                  Schaffst du das Ziel{f.hrZone ? " und bleibst in der Zone" : ""}, steigt es beim nächsten Mal. Höchstens einmal pro Woche.
+                </span>
+              </>
+            )}
+          </div>
+        )}
+
+        {progress && (
+          <Card className="p-3 text-sm">
+            Tempo in Zone {plan.hrZone}: vor 4 Wochen <b className="tnum">{fmtProgress(progress.before)}</b>, jetzt <b className="tnum">{fmtProgress(progress.now)}</b>
+          </Card>
+        )}
       </div>
       <div className="mt-8 grid gap-2">
         <Button variant="plate" onClick={save}>Speichern</Button>
-        <Button variant="danger" onClick={remove}>Laufart löschen</Button>
+        <Button variant="danger" onClick={remove}>Ausdauer-Art löschen</Button>
       </div>
     </div>
   );
