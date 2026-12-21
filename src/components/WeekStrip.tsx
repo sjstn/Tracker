@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { db } from "../db/db";
 import type { PlanDay, Run, WorkoutSession } from "../db/types";
 import { addDays } from "../lib/days";
@@ -12,6 +12,9 @@ import { Card } from "./ui";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
 interface WeekData { sessions: WorkoutSession[]; runs: Run[]; planDays: PlanDay[]; volumeByDay: Map<string, number> }
+
+/** Scroll-Position der Seite `i`; offsetLeft relativ zur ersten Seite, weil der Streifen selbst nicht positioniert ist. */
+const pageLeft = (el: HTMLElement, i: number) => (el.children[i] as HTMLElement).offsetLeft - (el.children[0] as HTMLElement).offsetLeft;
 
 /** Wochenstreifen der Startseite: seitlich wischen, zurück bis zum ersten Eintrag, vor bis zur nächsten Woche. */
 export function WeekStrip({ today, planActive }: { today: string; planActive: boolean }) {
@@ -48,13 +51,30 @@ export function WeekStrip({ today, planActive }: { today: string; planActive: bo
     placed.current = true;
   }, [data, current]);
 
+  // Sicherheitsnetz fürs Einrasten: Safari bleibt beim Wischen gelegentlich zwischen zwei Wochen stehen.
+  // Ruht der Streifen kurz und liegt kein Finger mehr auf, wird auf die nächstgelegene Woche gezogen.
+  const touching = useRef(false);
+  const settle = useRef<number | undefined>(undefined);
+  const nearest = (el: HTMLDivElement) => Math.round(el.scrollLeft / el.clientWidth);
+  const snapNow = () => {
+    const el = scroller.current;
+    if (!el || touching.current || !el.clientWidth) return;
+    const to = Math.min(Math.max(nearest(el), 0), el.children.length - 1);
+    const left = pageLeft(el, to);
+    if (Math.abs(el.scrollLeft - left) > 1) el.scrollTo({ left, behavior: "smooth" });
+    setPage(to);
+  };
+  const scheduleSnap = () => { window.clearTimeout(settle.current); settle.current = window.setTimeout(snapNow, 120); };
+  useEffect(() => () => window.clearTimeout(settle.current), []);
+
   const onScroll = () => {
     const el = scroller.current;
-    if (el && el.clientWidth) setPage(Math.round(el.scrollLeft / el.clientWidth));
+    if (el && el.clientWidth) setPage(nearest(el));
+    scheduleSnap();
   };
   const go = (to: number) => {
     const el = scroller.current;
-    if (el) el.scrollTo({ left: to * el.clientWidth, behavior: "smooth" });
+    if (el && el.children[to]) el.scrollTo({ left: pageLeft(el, to), behavior: "smooth" });
   };
 
   const shown = weeks[Math.min(Math.max(page, 0), weeks.length - 1)];
@@ -71,6 +91,9 @@ export function WeekStrip({ today, planActive }: { today: string; planActive: bo
       </div>
 
       <div ref={scroller} onScroll={onScroll}
+        onTouchStart={() => { touching.current = true; window.clearTimeout(settle.current); }}
+        onTouchEnd={() => { touching.current = false; scheduleSnap(); }}
+        onTouchCancel={() => { touching.current = false; scheduleSnap(); }}
         className="no-scrollbar -mx-4 mt-3 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
         style={{ touchAction: "pan-x pan-y" }}>
         {weeks.map((monday) => (
@@ -80,14 +103,17 @@ export function WeekStrip({ today, planActive }: { today: string; planActive: bo
         ))}
       </div>
 
-      {isNext && planActive && (
-        <button type="button" onClick={() => navigate("week?focus=next")} className="mt-2 text-sm font-semibold text-plate-ink">Nächste Woche ändern</button>
+      {/* Platz immer freihalten: Ein Link, der beim Wischen auftaucht, verschiebt die Seite und stört das Einrasten */}
+      {planActive && (
+        <button type="button" onClick={() => navigate("week?focus=next")} tabIndex={isNext ? 0 : -1} aria-hidden={!isNext}
+          className={`mt-2 min-h-6 text-sm font-semibold text-plate-ink ${isNext ? "" : "invisible"}`}>Nächste Woche ändern</button>
       )}
     </>
   );
 }
 
-function WeekPage({ monday, today, data }: { monday: string; today: string; data: WeekData }) {
+// memo: Beim Wischen ändert sich nur die Überschrift, die Wochen selbst müssen nicht neu gezeichnet werden
+const WeekPage = memo(function WeekPage({ monday, today, data }: { monday: string; today: string; data: WeekData }) {
   const days = [...Array(7)].map((_, i) => addDays(monday, i));
   const sunday = days[6];
   const inWeek = (d: string) => d >= monday && d <= sunday;
@@ -127,7 +153,7 @@ function WeekPage({ monday, today, data }: { monday: string; today: string; data
       </div>
     </>
   );
-}
+});
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
