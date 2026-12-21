@@ -8,6 +8,7 @@ import { addDays } from "../../lib/days";
 import { isoDate, niceDate } from "../../lib/format";
 import { describeGuidance, guidance, lastComparable, raisedHint } from "../../lib/endurance";
 import { sportLabel } from "../../lib/sports";
+import { NO_ZONES_HINT } from "../../lib/hrZones";
 import { useMaxHr } from "../useMaxHr";
 import { navigate } from "../../lib/router";
 import { describeTarget } from "../../lib/runTarget";
@@ -84,6 +85,7 @@ function RunPlanHint({ plan }: { plan: RunPlan }) {
   return (
     <>
       <p className="mt-1 text-sm text-soft">{sportLabel(plan.sport)} · {describeTarget(plan, maxHr)}{raised ? ` (${raised})` : ""}</p>
+      {plan.hrZone && maxHr === null && <p className="mt-1 text-sm text-soft">{NO_ZONES_HINT}</p>}
       {g && lastWithHr && <p className="mt-1 text-sm text-soft">{describeGuidance(plan.sport, g, lastWithHr)}</p>}
     </>
   );

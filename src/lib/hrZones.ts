@@ -1,5 +1,8 @@
 import type { HrZone } from "../db/types";
 
+/** Ohne Max-HF und Alter gibt es keine Zahlen, nur diesen Hinweis. */
+export const NO_ZONES_HINT = "Trag im Profil dein Alter oder deine Max-HF ein, dann siehst du deine Zonen.";
+
 export interface ZoneRange { zone: HrZone; min: number; max: number }
 
 /** Eigene Max-HF, sonst 220 − Alter; ohne beides keine Zonen. */

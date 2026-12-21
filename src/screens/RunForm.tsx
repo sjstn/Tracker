@@ -4,11 +4,11 @@ import { db } from "../db/db";
 import { deleteRun, saveRun } from "../db/repo";
 import { findItem } from "../db/schedule";
 import type { Run, RunPlan, Sport, SwimStyle } from "../db/types";
-import { Button, Card, Field, Header, Input, NumberInput, Segments, Select, toast } from "../components/ui";
+import { Button, Card, Empty, Field, Header, Input, NumberInput, Segments, Select, toast } from "../components/ui";
 import { useMaxHr } from "../components/useMaxHr";
 import { compareRuns, describeGuidance, guidance, lastComparable, raisedHint } from "../lib/endurance";
 import { clock, fmtInput, fmtMinutes, fmtPace, isoDate, niceDate, num } from "../lib/format";
-import { zoneCheck, zoneRange } from "../lib/hrZones";
+import { NO_ZONES_HINT, zoneCheck, zoneRange } from "../lib/hrZones";
 import { back, navigate } from "../lib/router";
 import { checkRun, describeTarget } from "../lib/runTarget";
 import { fmtDistance, kmFromLaps, sportLabel, SPORTS, SWIM_STYLES, tempo } from "../lib/sports";
@@ -34,7 +34,7 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
   const [chosenPlanId, setChosenPlanId] = useState<number | null>(null);
   const [swimStyle, setSwimStyle] = useState<SwimStyle | null>(null);
   const [byLaps, setByLaps] = useState(false);
-  const [pool, setPool] = useState<25 | 50>(25);
+  const [poolChoice, setPool] = useState<25 | 50 | null>(null);
   const [laps, setLaps] = useState("");
   const [dist, setDist] = useState(""); // km, beim Schwimmen Meter
   const [h, setH] = useState(""), [m, setM] = useState(""), [s, setS] = useState("");
@@ -60,12 +60,15 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
     setSport(planned.plan?.sport ?? latest?.sport ?? "run");
   }, [id, sport, planned, runs, latest?.sport]);
 
+  if (id && existing === null) return <div><Header title="Eintrag" onBack /><Empty>Diesen Eintrag gibt es nicht mehr.</Empty></div>;
   if ((id && existing === undefined) || !planned || !runs || !plans || sport === null) return null;
 
   const fixedPlan = planned.plan;
   const plan: RunPlan | null = fixedPlan ?? plans.find((p) => p.id === chosenPlanId && p.sport === sport) ?? null;
   const swim = sport === "swim";
   const style: SwimStyle = swimStyle ?? plan?.swimStyle ?? lastSwim?.swimStyle ?? "freestyle";
+  const lastPool = runs.filter((r) => r.sport === "swim" && r.poolLength).sort((a, b) => b.date.localeCompare(a.date))[0]?.poolLength;
+  const pool: 25 | 50 = poolChoice ?? lastPool ?? 25;
   const lapsN = Math.round(num(laps));
   const km = swim ? (byLaps ? (lapsN > 0 ? kmFromLaps(lapsN, pool) : 0) : num(dist) / 1000) : num(dist);
   const seconds = (num(h) || 0) * 3600 + (num(m) || 0) * 60 + (num(s) || 0);
@@ -127,6 +130,7 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
           </span>
           <span className="mt-0.5 block text-lg font-semibold tracking-tight">{describeTarget(plan, maxHr)}</span>
           {raised && <span className="block text-sm text-ok">Gesteigert: {raised}</span>}
+          {plan.hrZone && maxHr === null && <span className="mt-1 block text-sm text-soft">{NO_ZONES_HINT}</span>}
           {orient && lastWithHr && <span className="mt-1 block text-sm text-soft">{describeGuidance(sport, orient, lastWithHr)}</span>}
         </Card>
       )}

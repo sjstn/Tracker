@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import Dexie from "dexie";
 import { AppDB, EXERCISE_LIBRARY, RUN_FIELD_DEFAULTS, RUN_PLAN_FIELD_DEFAULTS, SCHEMA_V1 } from "./db";
-import { deleteRoutine, exportBackup, finishWorkout, importBackup, lastSessionSets, lastWorkingSet, saveRun, startWorkout } from "./repo";
+import { deleteRoutine, exportBackup, finishWorkout, importBackup, lastSessionSets, lastWorkingSet, saveRun, startWorkout, deleteRun } from "./repo";
 
 let db: AppDB;
 beforeEach(async () => { db = new AppDB("test-" + Math.random()); await db.open(); });
@@ -136,6 +136,22 @@ describe("Datenbank", () => {
       const saved = (await db.runs.get(id))!;
       await saveRun({ ...saved, avgHr: 120, date: "2026-12-22" }, id, db);
       expect(await db.runs.get(id)).toMatchObject({ avgHr: 120, hrZoneMin: 114, hrZoneMax: 133 });
+      expect((await db.runPlans.get(pid))!.targetValue).toBe(3000);
+    });
+
+    it("Löschen der Einheit, die gesteigert hat, nimmt die Steigerung zurück", async () => {
+      const pid = await addPlan();
+      const id = await saveRun(base(pid), undefined, db);
+      expect((await db.runPlans.get(pid))!.targetValue).toBe(3000);
+      await deleteRun(id, db);
+      expect(await db.runPlans.get(pid)).toMatchObject({ targetValue: 2700, lastIncreaseOn: null, previousTarget: null });
+    });
+
+    it("Löschen einer anderen Einheit lässt das Ziel stehen", async () => {
+      const pid = await addPlan();
+      const old = await saveRun({ ...base(pid), date: "2026-12-07", km: 3, seconds: 1200 }, undefined, db);
+      await saveRun(base(pid), undefined, db);
+      await deleteRun(old, db);
       expect((await db.runPlans.get(pid))!.targetValue).toBe(3000);
     });
 

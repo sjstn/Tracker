@@ -6,7 +6,7 @@ import type { HrZone, Sport } from "../db/types";
 import { Button, Card, Empty, Field, Header, Input, NumberInput, Segments, toast } from "../components/ui";
 import { useMaxHr } from "../components/useMaxHr";
 import { zoneProgress } from "../lib/endurance";
-import { zoneRange } from "../lib/hrZones";
+import { NO_ZONES_HINT, zoneRange } from "../lib/hrZones";
 import { formFromRunPlan, runPlanFromForm, validateRunPlan, type RunPlanForm } from "../lib/runTarget";
 import { back, navigate } from "../lib/router";
 import { SPORTS, SWIM_STYLES, tempo } from "../lib/sports";
@@ -74,7 +74,7 @@ export function RunPlanEdit({ id }: { id: number }) {
         )}
 
         <Segments label="Ziel" value={f.targetKind} options={[["duration", "Dauer"], ["distance", "Distanz"], ["none", "keins"]]}
-          onChange={(targetKind) => set({ targetKind, target: targetKind === "none" ? "" : f.target, increment: "", cap: "", incrementType: targetKind === "none" ? "" : f.incrementType })} />
+          onChange={(targetKind) => targetKind !== f.targetKind && set({ targetKind, target: "", increment: "", cap: "", incrementType: targetKind === "none" ? "" : f.incrementType })} />
 
         {f.targetKind !== "none" && (
           <Field label={f.targetKind === "duration" ? "Dauer in Minuten" : swim ? "Distanz in Metern" : "Distanz in km"}>
@@ -88,7 +88,7 @@ export function RunPlanEdit({ id }: { id: number }) {
           <Segments label="Pulszone" value={f.hrZone} options={ZONE_OPTIONS} onChange={(hrZone) => set({ hrZone })} />
           {f.hrZone && (
             <span className="mt-1 block text-xs text-soft">
-              {range ? `Zone ${f.hrZone}: ${range.min}–${range.max} Schläge/min` : "Trag im Profil dein Alter oder deine Max-HF ein, dann siehst du die Schläge."}
+              {range ? `Zone ${f.hrZone}: ${range.min}–${range.max} Schläge/min` : NO_ZONES_HINT}
             </span>
           )}
         </div>

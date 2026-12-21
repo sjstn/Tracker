@@ -7,7 +7,7 @@ import type { Settings } from "../db/types";
 import { Button, Card, Field, Header, Input, NumberInput, Section, Select, toast } from "../components/ui";
 import { LineChart } from "../components/LineChart";
 import { ageFromBirthDate, birthYearFromAge, currentAge } from "../lib/profile";
-import { effectiveMaxHr, zoneRanges } from "../lib/hrZones";
+import { effectiveMaxHr, NO_ZONES_HINT, zoneRanges } from "../lib/hrZones";
 import { navigate } from "../lib/router";
 import { ACCENTS, THEMES } from "../lib/appearance";
 import { fmt, isoDate, niceDate, num } from "../lib/format";
@@ -242,7 +242,7 @@ function Backup({ persisted, onPersist }: { persisted: boolean | null; onPersist
 /** Pulszonen aus der Max-HF, sonst aus dem Alter geschätzt. */
 function HrZones({ maxHr, age }: { maxHr: number | null; age: number | null }) {
   const max = effectiveMaxHr(maxHr, age);
-  if (!max) return <p className="text-xs text-soft">Trag dein Alter oder deine Max-HF ein, dann siehst du deine Pulszonen.</p>;
+  if (!max) return <p className="text-xs text-soft">{NO_ZONES_HINT}</p>;
   return (
     <div>
       <p className="text-sm font-medium">Deine Pulszonen</p>

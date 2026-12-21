@@ -203,10 +203,16 @@ export async function saveRun(input: RunInput, id?: number, database: AppDB = db
 }
 
 export async function deleteRun(id: number, database: AppDB = db) {
-  await database.transaction("rw", [database.runs, database.planDays], async () => {
-    const planItemId = (await database.runs.get(id))?.planItemId;
+  await database.transaction("rw", [database.runs, database.runPlans, database.planDays], async () => {
+    const run = await database.runs.get(id);
     await database.runs.delete(id);
-    if (planItemId) await setItemStatus(planItemId, "planned", database);
+    if (run?.planItemId) await setItemStatus(run.planItemId, "planned", database);
+    // Hat genau diese Einheit das Ziel gesteigert, die Steigerung zurücknehmen (z. B. nach einem Tippfehler)
+    const plan = run?.runPlanId ? await database.runPlans.get(run.runPlanId) : undefined;
+    if (plan && plan.previousTarget != null && plan.lastIncreaseOn === run!.date) {
+      const sameDay = await database.runs.filter((r) => r.runPlanId === plan.id && r.date === run!.date).count();
+      if (!sameDay) await database.runPlans.update(plan.id!, { targetValue: plan.previousTarget, lastIncreaseOn: null, previousTarget: null });
+    }
   });
 }
 
