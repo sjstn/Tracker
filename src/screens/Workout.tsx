@@ -3,12 +3,12 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, v
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useRef, useState } from "react";
 import { db, getSettings } from "../db/db";
-import { buildDraftExercise, effectiveSet, finishWorkout, lastWorkingSet } from "../db/repo";
+import { buildDraftExercise, effectiveSet, finishWorkout, lastSessionSets, lastWorkingSet } from "../db/repo";
 import type { DraftExercise, DraftSet, Exercise, WorkoutDraft } from "../db/types";
 import { ExercisePicker } from "../components/ExercisePicker";
 import { Keypad } from "../components/Keypad";
-import { Button, Empty, Header, inputCls, toast } from "../components/ui";
-import { clock, fmtInput, niceDate } from "../lib/format";
+import { Button, Empty, Header, inputCls, Sheet, toast } from "../components/ui";
+import { clock, fmt, fmtInput, niceDate } from "../lib/format";
 import { pressKey, stepValue } from "../lib/keypad";
 import { progressionDefaults, resolveProgression, suggestWorkingSet } from "../lib/progression";
 import { navigate } from "../lib/router";
@@ -23,6 +23,8 @@ export function Workout() {
   const [sorting, setSorting] = useState<string | null>(null);
   // Feld, in das das Zahlenfeld gerade schreibt; fresh = die erste Taste ersetzt den Wert
   const [entry, setEntry] = useState<Entry | null>(null);
+  // Übung, deren letztes Training gerade im Blatt angezeigt wird
+  const [lastTime, setLastTime] = useState<number | null>(null);
   const loaded = useRef(false);
 
   // Einmal aus der Datenbank laden, danach ist der lokale Zustand führend und wird mitgeschrieben
@@ -69,7 +71,7 @@ export function Workout() {
     if (!(eff.reps > 0)) { toast("Trag zuerst die Wiederholungen ein."); return "reps"; }
     update((d) => {
       Object.assign(d.exercises[xi].sets[si], { completed: true, weight: fmtInput(eff.weight), reps: fmtInput(eff.reps) });
-      if (!s.isWarmup && settings?.restSeconds) d.restEndsAt = Date.now() + settings.restSeconds * 1000;
+      if (settings?.restSeconds) d.restEndsAt = Date.now() + settings.restSeconds * 1000;
     });
     return null;
   };
@@ -169,7 +171,7 @@ export function Workout() {
             onToggle={(si) => toggle(xi, si)}
             onAddSet={() => addSet(xi)} onRemoveSet={() => removeLastSet(xi)} onRemove={() => removeExercise(xi)}
             onSort={draft.exercises.length > 1 ? () => { setEntry(null); setSorting(x.key); } : undefined}
-            onInfo={() => navigate(`exercise/${x.exerciseId}`)} />
+            onInfo={() => { setEntry(null); setLastTime(x.exerciseId); }} />
         ))}
         <Button variant="ghost" className="mt-1 w-full" onClick={() => setPicker(true)}>Übung hinzufügen</Button>
 
@@ -186,6 +188,7 @@ export function Workout() {
         </div>
       </>}
 
+      <LastTimeSheet exerciseId={lastTime} name={lastTime ? names.get(lastTime)?.name ?? "Übung" : ""} onClose={() => setLastTime(null)} />
       <ExercisePicker open={picker} onClose={() => setPicker(false)} onPick={addExercise} />
       {(draft.restEndsAt || active) && (
         <div data-keypad className="sticky bottom-0 z-30 -mx-4 mt-auto border-t border-line bg-surface/95 shadow-[0_-4px_12px_rgb(0_0_0/0.04)] backdrop-blur"
@@ -275,8 +278,11 @@ function KeypadKeys({ enabled, onKey, onNext, onClose }: { enabled: boolean; onK
       else return;
       e.preventDefault();
     };
-    // Tipp daneben schließt wie bei einer Tastatur; click statt pointerdown, damit Scrollen nicht schließt
-    const onClick = (e: MouseEvent) => { if (!(e.target as Element).closest?.("[data-keypad],[data-setfield]")) onClose(); };
+    // Tipp daneben schließt wie bei einer Tastatur; click statt pointerdown, damit Scrollen nicht schließt.
+    // composedPath statt target.closest: Aus "Weiter" wird beim Tippen "✓", das angetippte Wort ist danach
+    // schon aus der Seite entfernt und hätte keine Eltern mehr – der Weg wird beim Auslösen festgehalten.
+    const inside = (e: MouseEvent) => e.composedPath().some((n) => n instanceof Element && n.matches("[data-keypad],[data-setfield]"));
+    const onClick = (e: MouseEvent) => { if (!inside(e)) onClose(); };
     window.addEventListener("keydown", onDown);
     document.addEventListener("click", onClick);
     return () => { window.removeEventListener("keydown", onDown); document.removeEventListener("click", onClick); };
@@ -347,6 +353,37 @@ function ExerciseCard({ x, name, active, onOpen, onToggle, onAddSet, onRemoveSet
         {x.sets.length > 0 && <Button className="min-h-10 px-3 text-sm text-soft" onClick={onRemoveSet} aria-label="Letzten Satz entfernen">Satz entfernen</Button>}
       </div>
     </section>
+  );
+}
+
+/** Wie sah das letzte Training dieser Übung aus? Alle Sätze, ohne das Training zu verlassen. */
+function LastTimeSheet({ exerciseId, name, onClose }: { exerciseId: number | null; name: string; onClose: () => void }) {
+  const last = useLiveQuery(async () => (exerciseId ? lastSessionSets(exerciseId) : null), [exerciseId]);
+  let working = 0;
+  return (
+    <Sheet open={exerciseId !== null} onClose={onClose} title={name}>
+      {last === undefined ? null : !last ? (
+        <Empty>Diese Übung hast du noch nicht trainiert.</Empty>
+      ) : (
+        <>
+          <p className="text-sm text-soft">Letztes Mal: {niceDate(last.performedAt)}</p>
+          <div className="mt-3 grid grid-cols-[2.5rem_6rem_1fr] gap-x-2 gap-y-1.5 text-sm">
+            <span className="text-center text-xs text-soft">Satz</span><span className="text-xs text-soft">kg</span><span className="text-xs text-soft">Wdh.</span>
+            {last.sets.map((s) => {
+              const label = s.isWarmup ? "A" : String(++working);
+              return [
+                <span key={`l${s.id}`} className={`text-center font-semibold ${s.isWarmup ? "text-soft" : ""}`}>{label}</span>,
+                <span key={`w${s.id}`} className="font-semibold tnum">{fmt(s.weight, 2)}</span>,
+                <span key={`r${s.id}`} className="font-semibold tnum">{s.reps}</span>,
+              ];
+            })}
+          </div>
+        </>
+      )}
+      {exerciseId !== null && (
+        <Button className="mt-4 w-full" onClick={() => { onClose(); navigate(`exercise/${exerciseId}`); }}>Ganzer Verlauf</Button>
+      )}
+    </Sheet>
   );
 }
 
