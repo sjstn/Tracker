@@ -35,6 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
   birthDate: null,
   birthYear: null,
   maxHr: null,
+  focus: "hybrid",
   setupSeen: false,
   weekCardHidden: false,
   tourSeen: false,
@@ -115,6 +116,7 @@ export async function getSettings(database: AppDB = db): Promise<Settings> {
     ? s.weekTemplate.map((d) => [...d])
     : DEFAULT_SETTINGS.weekTemplate.map(() => []);
   if (s.shiftMode !== "fixedWeek") s.shiftMode = "continuous";
+  if (s.focus !== "gym" && s.focus !== "cardio") s.focus = "hybrid";
   if (typeof s.birthYear !== "number") s.birthYear = null;
   s.name = typeof s.name === "string" && s.name.trim() ? s.name.trim() : null;
   if (typeof s.birthDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s.birthDate)) s.birthDate = null;

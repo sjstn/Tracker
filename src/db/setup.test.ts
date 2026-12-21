@@ -123,4 +123,20 @@ describe("Assistent speichern", () => {
     await markTourSeen(db);
     expect((await getSettings(db)).tourSeen).toBe(true);
   });
+
+  it("speichert Fokus und Max-HF, neue Arten bekommen Sportart und Zone", async () => {
+    const db = await freshDb();
+    const week = [[{ kind: "runPlan" as const, name: "Rad Zone 2" }], [], [], [], [], [], []];
+    await completeSetup(await draftFor(db, { focus: "cardio", maxHr: 188, week }), isoDate(), db);
+    expect(await getSettings(db)).toMatchObject({ focus: "cardio", maxHr: 188 });
+    expect((await db.runPlans.toArray())[0]).toMatchObject({ name: "Rad Zone 2", sport: "bike_indoor", hrZone: 2, targetValue: 2700 });
+  });
+
+  it("ohne Fokus bleibt Hybrid, Max-HF leer lässt die alte stehen", async () => {
+    const db = await freshDb();
+    await db.settings.put({ ...(await getSettings(db)), maxHr: 190 });
+    expect((await loadSetupDraft(db)).draft).toMatchObject({ focus: "hybrid", maxHr: null });
+    await completeSetup(await draftFor(db), isoDate(), db);
+    expect(await getSettings(db)).toMatchObject({ focus: "hybrid", maxHr: 190 });
+  });
 });

@@ -1,7 +1,7 @@
 // src/db/setup.ts
 import { db, getSettings, RUN_PLAN_FIELD_DEFAULTS, type AppDB } from "./db";
 import { saveWeekSetup } from "./schedule";
-import type { ProgressionFields, Routine, RunPlan, Settings, ShiftMode } from "./types";
+import type { Focus, ProgressionFields, Routine, RunPlan, Settings, ShiftMode } from "./types";
 import { isoDate } from "../lib/format";
 import { progressionDefaults } from "../lib/progression";
 import { defaultRunForm, missingNames, nameKey, runPlanNames, toTemplate, weekFromTemplate, type DraftRef } from "../lib/presets";
@@ -19,6 +19,8 @@ export interface SetupDraft {
   week: DraftRef[][];
   shiftMode: ShiftMode;
   runTargets: Record<string, RunPlanForm>; // Schlüssel = nameKey
+  focus: Focus;
+  maxHr: number | null; // null = nicht ändern
 }
 export interface SetupStart { draft: SetupDraft; routines: Routine[]; runPlans: RunPlan[]; hasWeek: boolean; lastWeight: number | null }
 
@@ -35,6 +37,7 @@ export async function loadSetupDraft(database: AppDB = db): Promise<SetupStart> 
       name: s.name, heightCm: s.heightCm, age: currentAge(s), birthDate: s.birthDate, weightKg: null,
       progression: progressionDefaults(s), week, shiftMode: s.shiftMode,
       runTargets: Object.fromEntries(runPlans.map((p) => [nameKey(p.name), formFromRunPlan(p)])),
+      focus: s.focus, maxHr: null,
     },
     routines, runPlans, hasWeek: week.some((d) => d.length > 0), lastWeight: last?.weight ?? null,
   };
@@ -46,7 +49,8 @@ export async function completeSetup(draft: SetupDraft, today = isoDate(), databa
   await database.transaction("rw", tables, async () => {
     const s = await getSettings(database);
     await database.settings.put({
-      ...s, ...draft.progression, shiftMode: draft.shiftMode, setupSeen: true,
+      ...s, ...draft.progression, shiftMode: draft.shiftMode, setupSeen: true, focus: draft.focus,
+      ...(draft.maxHr !== null ? { maxHr: draft.maxHr } : {}),
       ...(draft.heightCm !== null ? { heightCm: draft.heightCm } : {}),
       ...(draft.name !== null ? { name: draft.name } : {}),
       // Geburtsdatum geht vor; ein reines Alter ersetzt ein altes Datum
@@ -65,9 +69,10 @@ export async function completeSetup(draft: SetupDraft, today = isoDate(), databa
       const existing = existingRun.get(nameKey(name));
       let form = draft.runTargets[nameKey(name)] ?? defaultRunForm(name, existing);
       if (Object.keys(validateRunPlan({ ...form, name })).length) form = defaultRunForm(name, existing);
-      const { targetKind, targetValue, paceMin, paceMax } = runPlanFromForm({ ...form, name });
+      const plan = runPlanFromForm({ ...form, name });
+      const { targetKind, targetValue, paceMin, paceMax } = plan;
       if (existing) await database.runPlans.update(existing.id!, { targetKind, targetValue, paceMin, paceMax });
-      else await database.runPlans.add({ ...RUN_PLAN_FIELD_DEFAULTS, name, targetKind, targetValue, paceMin, paceMax, order: runPlans.length + missing.runPlans.indexOf(name) });
+      else await database.runPlans.add({ ...RUN_PLAN_FIELD_DEFAULTS, ...plan, order: runPlans.length + missing.runPlans.indexOf(name) });
     }
 
     const routineIds = new Map((await database.routines.toArray()).map((r) => [nameKey(r.name), r.id!] as [string, number]));

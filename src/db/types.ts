@@ -25,6 +25,9 @@ export interface PlanDay {
   items: PlanItem[];
 }
 /* ---------- Ausdauer (intern weiter "run"/"runPlan", damit Wochenplan und Sicherungen passen) ---------- */
+/** Schwerpunkt aus dem Assistenten, steuert nur den Ersteinstieg. */
+export type Focus = "gym" | "cardio" | "hybrid";
+
 export type Sport = "run" | "bike_indoor" | "bike_outdoor" | "swim";
 export type SwimStyle = "freestyle" | "breaststroke" | "backstroke" | "butterfly" | "mixed";
 export type HrZone = 1 | 2 | 3 | 4 | 5;
@@ -85,6 +88,7 @@ export interface Settings extends ProgressionFields {
   setupSeen: boolean;
   /** Eigene maximale Herzfrequenz; null = aus dem Alter schätzen */
   maxHr: number | null;
+  focus: Focus;
   /** Karte „Woche einrichten?" wurde weggeklickt */
   weekCardHidden: boolean;
   /** Einführung (Pläne, Übungen, Woche) wurde angesehen oder übersprungen */

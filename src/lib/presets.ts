@@ -18,14 +18,19 @@ export const PRESETS: Preset[] = [
     week: [[R("Ganzkörper A")], [L("Zone 2")], [R("Ganzkörper B")], [], [R("Ganzkörper A")], [L("Zone 2")], []] },
   { id: "running", name: "Nur Laufen", description: "4 Läufe pro Woche",
     week: [[L("Zone 2")], [], [L("Intervall")], [], [L("Zone 2")], [], [L("Longrun")]] },
+  { id: "runbike", name: "Laufen + Rad", description: "2× laufen, 2× Rad",
+    week: [[L("Zone 2")], [], [L("Rad Zone 2")], [], [L("Intervall")], [L("Rad Zone 2")], []] },
+  { id: "fullbody3", name: "Ganzkörper 3×", description: "3× Kraft im Wechsel A/B",
+    week: [[R("Ganzkörper A")], [], [R("Ganzkörper B")], [], [R("Ganzkörper A")], [], []] },
   { id: "empty", name: "Leer", description: "Selbst zusammenstellen", week: [[], [], [], [], [], [], []] },
 ];
 
 export const nameKey = (s: string) => s.trim().toLocaleLowerCase("de-DE");
 
-export const RUN_DEFAULTS: Record<string, Pick<RunPlan, "targetKind" | "targetValue" | "paceMin" | "paceMax">> = {
-  "zone 2": { targetKind: "duration", targetValue: 45 * 60, paceMin: 390, paceMax: 420 },
-  "z2 kurz": { targetKind: "duration", targetValue: 20 * 60, paceMin: 390, paceMax: 420 },
+export const RUN_DEFAULTS: Record<string, Pick<RunPlan, "targetKind" | "targetValue" | "paceMin" | "paceMax"> & Partial<Pick<RunPlan, "sport" | "hrZone">>> = {
+  "zone 2": { targetKind: "duration", targetValue: 45 * 60, paceMin: 390, paceMax: 420, hrZone: 2 },
+  "z2 kurz": { targetKind: "duration", targetValue: 20 * 60, paceMin: 390, paceMax: 420, hrZone: 2 },
+  "rad zone 2": { sport: "bike_indoor", targetKind: "duration", targetValue: 45 * 60, paceMin: null, paceMax: null, hrZone: 2 },
   longrun: { targetKind: "distance", targetValue: 15, paceMin: 375, paceMax: 405 },
   intervall: { targetKind: "distance", targetValue: 8, paceMin: 270, paceMax: 290 },
 };
