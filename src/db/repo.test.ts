@@ -1,8 +1,8 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import Dexie from "dexie";
-import { AppDB, EXERCISE_LIBRARY, RUN_FIELD_DEFAULTS, SCHEMA_V1 } from "./db";
-import { deleteRoutine, exportBackup, finishWorkout, importBackup, lastSessionSets, lastWorkingSet, startWorkout } from "./repo";
+import { AppDB, EXERCISE_LIBRARY, RUN_FIELD_DEFAULTS, RUN_PLAN_FIELD_DEFAULTS, SCHEMA_V1 } from "./db";
+import { deleteRoutine, exportBackup, finishWorkout, importBackup, lastSessionSets, lastWorkingSet, saveRun, startWorkout } from "./repo";
 
 let db: AppDB;
 beforeEach(async () => { db = new AppDB("test-" + Math.random()); await db.open(); });
@@ -104,5 +104,46 @@ describe("Datenbank", () => {
     await importBackup(json, db);
     expect((await db.runs.toArray())[0]).toMatchObject({ sport: "run", swimStyle: null, avgHr: null });
     expect((await db.runPlans.toArray())[0]).toMatchObject({ sport: "run", hrZone: null });
+  });
+
+  describe("Ausdauer speichern", () => {
+    const addPlan = () => db.runPlans.add({ ...RUN_PLAN_FIELD_DEFAULTS, name: "Z2", order: 0, targetKind: "duration", targetValue: 2700, paceMin: null, paceMax: null,
+      hrZone: 2, incrementType: "fixed", incrementValue: 300, targetCap: 3600 }) as Promise<number>;
+    const base = (pid: number) => ({ ...RUN_FIELD_DEFAULTS, date: "2026-12-14", km: 5.2, seconds: 2700, note: null, avgHr: 128, runPlanId: pid });
+
+    it("neue Einheit speichert Zonen-Grenzen und steigert die Art einmal pro Woche", async () => {
+      await db.settings.put({ ...(await db.settings.get("profile"))!, key: "profile", maxHr: 190 });
+      const pid = await addPlan();
+      const id = await saveRun(base(pid), undefined, db);
+      expect(await db.runs.get(id)).toMatchObject({ hrZone: 2, hrZoneMin: 114, hrZoneMax: 133 });
+      expect(await db.runPlans.get(pid)).toMatchObject({ targetValue: 3000, lastIncreaseOn: "2026-12-14" });
+      await saveRun({ ...base(pid), date: "2026-12-16", seconds: 3000 }, undefined, db);
+      expect((await db.runPlans.get(pid))!.targetValue).toBe(3000);
+    });
+
+    it("Puls über der Zone steigert nicht", async () => {
+      await db.settings.put({ ...(await db.settings.get("profile"))!, key: "profile", maxHr: 190 });
+      const pid = await addPlan();
+      await saveRun({ ...base(pid), avgHr: 140 }, undefined, db);
+      expect((await db.runPlans.get(pid))!.targetValue).toBe(2700);
+    });
+
+    it("Bearbeiten ändert weder Grenzen noch Ziel", async () => {
+      await db.settings.put({ ...(await db.settings.get("profile"))!, key: "profile", maxHr: 190 });
+      const pid = await addPlan();
+      const id = await saveRun(base(pid), undefined, db);
+      await db.settings.update("profile", { maxHr: 200 });
+      const saved = (await db.runs.get(id))!;
+      await saveRun({ ...saved, avgHr: 120, date: "2026-12-22" }, id, db);
+      expect(await db.runs.get(id)).toMatchObject({ avgHr: 120, hrZoneMin: 114, hrZoneMax: 133 });
+      expect((await db.runPlans.get(pid))!.targetValue).toBe(3000);
+    });
+
+    it("ohne Max-HF und Alter: keine Grenzen, Steigerung trotzdem", async () => {
+      const pid = await addPlan();
+      const id = await saveRun(base(pid), undefined, db);
+      expect(await db.runs.get(id)).toMatchObject({ hrZone: null, hrZoneMin: null, hrZoneMax: null });
+      expect((await db.runPlans.get(pid))!.targetValue).toBe(3000);
+    });
   });
 });
