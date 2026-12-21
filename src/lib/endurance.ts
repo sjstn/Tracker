@@ -1,9 +1,9 @@
 import type { Run, RunPlan, Sport, SwimStyle } from "../db/types";
 import { addDays } from "./days";
-import { fmt, fmtPace } from "./format";
+import { clock, fmt, fmtMinutes, fmtPace } from "./format";
 import { zoneCheck } from "./hrZones";
 import { checkRun } from "./runTarget";
-import { isBike, roundDistanceKm } from "./sports";
+import { fmtDistance, isBike, roundDistanceKm } from "./sports";
 import { mondayOf } from "./weeks";
 
 const MINUS = "−";
@@ -63,7 +63,8 @@ export function nextTarget(
 const HEADROOM = 5;      // Schläge Luft bis zur Zonen-Obergrenze für "mehr"
 const STEP = 0.03;       // ±3 %
 
-export type Guidance = { kind: "more" | "same" | "less"; km: number; durationSec: number } | { kind: "more" | "same" | "less"; seconds: number };
+/** Dauer- oder freies Ziel: km in durationSec. Distanzziel: Zeit (seconds) für km. */
+export type Guidance = { kind: "more" | "same" | "less"; km: number; durationSec: number } | { kind: "more" | "same" | "less"; seconds: number; km: number };
 
 /** Orientierung bei Arten mit Zone aus der letzten Einheit mit Puls. Die Zone geht vor, das hier ist nur ein Hinweis. */
 export function guidance(plan: RunPlan, last: Run | null): Guidance | null {
@@ -74,10 +75,26 @@ export function guidance(plan: RunPlan, last: Run | null): Guidance | null {
   if (plan.targetKind === "distance") {
     const seconds = (last.seconds / last.km) * plan.targetValue;
     // Mehr Luft heißt schneller: Zeit −3 %, zu hoch: +3 %
-    return { kind, seconds: Math.round(seconds * (2 - f)) };
+    return { kind, seconds: Math.round(seconds * (2 - f)), km: plan.targetValue };
   }
   const durationSec = plan.targetKind === "duration" ? plan.targetValue : last.seconds;
   return { kind, km: roundDistanceKm(plan.sport, (last.km / last.seconds) * durationSec * f), durationSec };
+}
+
+/** Orientierung als Satz für Formular und Heute-Karte. */
+export function describeGuidance(sport: Sport, g: Guidance, last: Run): string {
+  const dist = fmtDistance(sport, g.km);
+  const hr = `Ø ${last.avgHr}, Zone bis ${last.hrZoneMax}`;
+  if ("seconds" in g) {
+    const t = clock(g.seconds);
+    if (g.kind === "more") return `Du hattest Luft: ${dist} sind in etwa ${t} drin (letztes Mal ${hr}).`;
+    if (g.kind === "same") return `Gleiches Tempo wie letztes Mal: ${dist} in etwa ${t}.`;
+    return `Letztes Mal zu hoch, heute etwas langsamer: ${dist} in etwa ${t}.`;
+  }
+  const min = fmtMinutes(g.durationSec);
+  if (g.kind === "more") return `Du hattest Luft: in ${min} sind etwa ${dist} drin (letztes Mal ${fmtDistance(sport, last.km)} bei ${hr}).`;
+  if (g.kind === "same") return `Gleiches Tempo wie letztes Mal: etwa ${dist} in ${min}.`;
+  return `Letztes Mal zu hoch, heute etwas langsamer: etwa ${dist} in ${min}.`;
 }
 
 /** Tempo (s/km) in der Zone: Schnitt der letzten 3 gegen 3 Einheiten von mindestens 4 Wochen davor. */

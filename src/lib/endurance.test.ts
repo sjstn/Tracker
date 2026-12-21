@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Run, RunPlan } from "../db/types";
-import { compareRuns, guidance, lastComparable, nextTarget, zoneProgress } from "./endurance";
+import { compareRuns, describeGuidance, guidance, lastComparable, nextTarget, zoneProgress } from "./endurance";
 
 const plan = { id: 1, name: "Z2", order: 0, sport: "run", swimStyle: null, targetKind: "duration", targetValue: 2700, paceMin: null, paceMax: null,
   hrZone: 2, incrementType: "fixed", incrementValue: 300, targetCap: 3600, lastIncreaseOn: null } as RunPlan;
@@ -61,7 +61,7 @@ describe("guidance", () => {
     expect(guidance(plan, run({ avgHr: 140 }))).toEqual({ kind: "less", km: 5, durationSec: 2700 });
   });
   it("Distanzziel als Zeit, freies Ziel mit Dauer der letzten Einheit", () => {
-    expect(guidance({ ...plan, targetKind: "distance", targetValue: 5 }, run({ km: 5, seconds: 1920 }))).toEqual({ kind: "more", seconds: 1862 });
+    expect(guidance({ ...plan, targetKind: "distance", targetValue: 5 }, run({ km: 5, seconds: 1920 }))).toEqual({ kind: "more", seconds: 1862, km: 5 });
     expect(guidance({ ...plan, targetKind: "none", targetValue: 0 }, run({ km: 5, seconds: 2400 }))).toEqual({ kind: "more", km: 5.2, durationSec: 2400 });
   });
   it("ohne Puls, ohne Zone, ohne letzte Einheit keine Orientierung", () => {
@@ -79,5 +79,17 @@ describe("zoneProgress", () => {
     const high = run({ id: 30, date: "2026-12-15", km: 5, seconds: 1500, avgHr: 150 });
     expect(zoneProgress([...old, ...now, high])).toEqual({ before: 405, now: 380 });
     expect(zoneProgress(now)).toBeNull();
+  });
+});
+
+describe("describeGuidance", () => {
+  it("Sätze für mehr, gleich, weniger und Distanzziel", () => {
+    const last = run({});
+    expect(describeGuidance("run", { kind: "more", km: 5.4, durationSec: 2700 }, last))
+      .toBe("Du hattest Luft: in 45 min sind etwa 5,4 km drin (letztes Mal 5,2 km bei Ø 128, Zone bis 135).");
+    expect(describeGuidance("run", { kind: "same", km: 5.2, durationSec: 2700 }, last)).toBe("Gleiches Tempo wie letztes Mal: etwa 5,2 km in 45 min.");
+    expect(describeGuidance("run", { kind: "less", km: 5, durationSec: 2700 }, last)).toBe("Letztes Mal zu hoch, heute etwas langsamer: etwa 5 km in 45 min.");
+    expect(describeGuidance("swim", { kind: "more", seconds: 1862, km: 1.5 }, run({ sport: "swim", km: 1.5 })))
+      .toBe("Du hattest Luft: 1.500 m sind in etwa 31:02 drin (letztes Mal Ø 128, Zone bis 135).");
   });
 });
