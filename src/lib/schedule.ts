@@ -182,3 +182,39 @@ export function moveItem(days: PlanDay[], itemId: string, target: string, how: "
 export function removeRef(days: PlanDay[], ref: TrainingRef, from: string): PlanDay[] {
   return copy(days).map((d) => (d.date < from ? d : { ...d, items: d.items.filter((i) => !(isOpen(i) && sameRef(i.ref, ref))) }));
 }
+
+/** Wiedereinstieg: Heute beginnt der Plan beim Musterwochentag `seq`, danach folgt die Musterwoche in Reihenfolge.
+    Offene Termine vergangener Tage gelten als ausgelassen. */
+export function restartAt(days: PlanDay[], today: string, seq: number, ctx: PlanCtx): PlanDay[] {
+  const out = skipOverdue(days, today);
+  const day = index(out).get(today);
+  if (day) {
+    day.items = [...keptItems(day), ...itemsFor(seq, ctx)];
+    day.seq = seq;
+  } else {
+    out.push({ date: today, seq, items: itemsFor(seq, ctx) });
+    out.sort(byDate);
+  }
+  return rebuildFrom(out, addDays(today, 1), ctx);
+}
+
+export interface RestartOption {
+  seq: number;
+  refs: TrainingRef[];
+  /** Trainings des nächsten Trainingstags; null, wenn es nur einen gibt */
+  after: TrainingRef[] | null;
+  restDaysBetween: number;
+}
+
+/** Wählbare Einstiegspunkte: jeder Musterwochentag mit Trainings, samt der Einheit danach. */
+export function restartOptions(template: TrainingRef[][]): RestartOption[] {
+  const n = template.length;
+  return template.flatMap((refs, seq) => {
+    if (!refs.length) return [];
+    for (let k = 1; k < n; k++) {
+      const next = template[(seq + k) % n];
+      if (next.length) return [{ seq, refs, after: next, restDaysBetween: k - 1 }];
+    }
+    return [{ seq, refs, after: null, restDaysBetween: 0 }];
+  });
+}

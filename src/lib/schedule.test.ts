@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlanDay, ShiftMode, TrainingRef } from "../db/types";
-import { generate, moveItem, overdue, postponeFrom, postponeOverdue, pullForward, rebuildFrom, removeRef, replaceToday, skipDay, skipOverdue, swapDays, type PlanCtx } from "./schedule";
+import { generate, moveItem, overdue, postponeFrom, postponeOverdue, pullForward, rebuildFrom, removeRef, replaceToday, restartAt, restartOptions, skipDay, skipOverdue, swapDays, type PlanCtx } from "./schedule";
 
 const R = (id: number): TrainingRef => ({ kind: "routine", id });
 const L = (id: number): TrainingRef => ({ kind: "runPlan", id });
@@ -224,5 +224,40 @@ describe("replaceToday", () => {
 
   it("legt den Tag an, wenn er noch fehlt", () => {
     expect(view(replaceToday([], "2026-10-07", z2, "skip", ctx()), "2026-10-07", "2026-10-07")).toEqual(["07 Zone 2"]);
+  });
+});
+
+describe("restartAt", () => {
+  it("heute beginnt bei Push, danach Musterwoche in Reihenfolge, Altes wird ausgelassen", () => {
+    const days = twoWeeks();
+    const out = restartAt(days, "2026-10-08", 1, ctx());
+    expect(view(out, "2026-10-06", "2026-10-12")).toEqual([
+      "06 Push✗", "07 Longrun✗", "08 Push", "09 Longrun", "10 Pull+Z2 kurz", "11 –", "12 Intervall",
+    ]);
+    expect(out.find((d) => d.date === "2026-10-08")!.seq).toBe(1);
+  });
+  it("erledigte Termine heute bleiben, die gewählten kommen dazu", () => {
+    const days = markDone(twoWeeks(), "2026-10-08", "Pull");
+    expect(view(restartAt(days, "2026-10-08", 1, ctx()), "2026-10-08", "2026-10-08")).toEqual(["08 Pull✓+Push"]);
+  });
+  it("vergangene erledigte Termine bleiben erledigt", () => {
+    const days = markDone(twoWeeks(), "2026-10-06", "Push");
+    expect(view(restartAt(days, "2026-10-08", 6, ctx()), "2026-10-06", "2026-10-06")).toEqual(["06 Push✓"]);
+  });
+  it("legt heute an, wenn der Tag fehlt", () => {
+    const out = restartAt([], "2026-10-08", 1, ctx());
+    expect(view(out, "2026-10-08", "2026-10-08")).toEqual(["08 Push"]);
+  });
+});
+
+describe("restartOptions", () => {
+  it("listet Trainingstage mit nächster Einheit, Ruhetage übersprungen und zyklisch", () => {
+    const o = restartOptions(TEMPLATE);
+    expect(o.map((x) => x.seq)).toEqual([0, 1, 2, 3, 5, 6]);
+    expect(o.find((x) => x.seq === 3)).toMatchObject({ after: [{ kind: "runPlan", id: 4 }], restDaysBetween: 1 });
+    expect(o.find((x) => x.seq === 6)).toMatchObject({ after: [{ kind: "runPlan", id: 1 }], restDaysBetween: 0 });
+  });
+  it("nur ein Trainingstag: after ist null", () => {
+    expect(restartOptions([[{ kind: "routine", id: 1 }], [], [], [], [], [], []])).toEqual([{ seq: 0, refs: [{ kind: "routine", id: 1 }], after: null, restDaysBetween: 0 }]);
   });
 });
