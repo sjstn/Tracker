@@ -2,8 +2,8 @@ import { fmt, isoDate } from "../../lib/format";
 import type { AboutErrors, AboutForm } from "../../lib/profile";
 import { Field, Input, NumberInput } from "../ui";
 
-export function StepAbout({ value, onChange, errors, lastWeight }: {
-  value: AboutForm; onChange: (v: AboutForm) => void; errors: AboutErrors; lastWeight: number | null;
+export function StepAbout({ value, onChange, errors, lastWeight, showMaxHr = false }: {
+  value: AboutForm; onChange: (v: AboutForm) => void; errors: AboutErrors; lastWeight: number | null; showMaxHr?: boolean;
 }) {
   const set = (patch: Partial<AboutForm>) => onChange({ ...value, ...patch });
   const err = (k: keyof AboutErrors) => errors[k] && <span className="mt-1 block text-xs text-danger">{errors[k]}</span>;
@@ -40,6 +40,11 @@ export function StepAbout({ value, onChange, errors, lastWeight }: {
         <Field label="Körpergewicht heute in kg" hint={lastWeight ? `Zuletzt ${fmt(lastWeight)} kg. Leer lassen, wenn sich nichts geändert hat.` : undefined}>
           <NumberInput value={value.weight} onChange={(v) => set({ weight: v })} placeholder={lastWeight ? fmt(lastWeight) : "80"} className="tnum" />{err("weight")}
         </Field>
+        {showMaxHr && (
+          <Field label="Max. Herzfrequenz (optional)" hint="Steht in Garmin Connect. Leer lassen, dann schätzt die App sie aus deinem Alter.">
+            <NumberInput value={value.maxHr ?? ""} onChange={(v) => set({ maxHr: v })} decimal={false} placeholder="z. B. 188" className="tnum" />{err("maxHr")}
+          </Field>
+        )}
       </div>
     </div>
   );

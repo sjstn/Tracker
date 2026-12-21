@@ -6,16 +6,17 @@ import { Marker } from "../plan/Marker";
 import { WEEKDAYS, WEEKDAYS_LONG } from "../plan/names";
 import { MODES } from "../plan/WeekTemplateEditor";
 
-export function StepWeek({ week, onChange, mode, onMode, routines, runPlans }: {
+export function StepWeek({ week, onChange, mode, onMode, routines, runPlans, kinds }: {
   week: DraftRef[][]; onChange: (w: DraftRef[][]) => void; mode: ShiftMode; onMode: (m: ShiftMode) => void;
-  routines: string[]; runPlans: string[];
+  routines: string[]; runPlans: string[]; kinds: DraftRef["kind"][];
 }) {
   const [addTo, setAddTo] = useState<number | null>(null);
   const [newName, setNewName] = useState("");
   const close = () => { setAddTo(null); setNewName(""); };
   const add = (ref: DraftRef) => { onChange(week.map((d, i) => (i === addTo ? [...d, ref] : d))); close(); };
   const remove = (day: number, k: number) => onChange(week.map((d, i) => (i === day ? d.filter((_, j) => j !== k) : d)));
-  const groups: [DraftRef["kind"], string, string[]][] = [["routine", "Krafttraining", routines], ["runPlan", "Laufen", runPlans]];
+  const groups = ([["routine", "Krafttraining", routines], ["runPlan", "Ausdauer", runPlans]] as [DraftRef["kind"], string, string[]][])
+    .filter(([k]) => kinds.includes(k));
 
   return (
     <div>
@@ -70,9 +71,9 @@ export function StepWeek({ week, onChange, mode, onMode, routines, runPlans }: {
         ))}
         <div className="grid gap-2 pb-2">
           <Input placeholder="Neuer Name, z. B. Oberkörper" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="Name des neuen Trainings" />
-          <div className="grid grid-cols-2 gap-2">
-            <Button disabled={!newName.trim()} onClick={() => add({ kind: "routine", name: newName.trim() })}>Als Kraftplan</Button>
-            <Button disabled={!newName.trim()} onClick={() => add({ kind: "runPlan", name: newName.trim() })}>Als Laufart</Button>
+          <div className={`grid gap-2 ${kinds.length > 1 ? "grid-cols-2" : ""}`}>
+            {kinds.includes("routine") && <Button disabled={!newName.trim()} onClick={() => add({ kind: "routine", name: newName.trim() })}>Als Kraftplan</Button>}
+            {kinds.includes("runPlan") && <Button disabled={!newName.trim()} onClick={() => add({ kind: "runPlan", name: newName.trim() })}>Als Ausdauer</Button>}
           </div>
         </div>
       </Sheet>

@@ -1,13 +1,19 @@
+import { useLiveQuery } from "dexie-react-hooks";
 import { useRef, useState, type ReactNode } from "react";
+import { getSettings } from "../db/db";
 import { markTourSeen } from "../db/setup";
+import { tourCardIds, type TourCardId } from "../lib/onboarding";
 import { Button } from "../components/ui";
 import { Marker } from "../components/plan/Marker";
 import { back, navigate } from "../lib/router";
 
 /** Kurze Einführung nach dem Assistenten; unter „Ich“ erneut abrufbar. */
 export function Tour({ from }: { from?: string }) {
+  const focus = useLiveQuery(() => getSettings().then((s) => s.focus), []);
   const [i, setI] = useState(0);
   const touch = useRef<number | null>(null);
+  if (!focus) return null;
+  const CARDS = tourCardIds(focus).map((id) => CARD[id]);
   const card = CARDS[i];
   const last = i === CARDS.length - 1;
 
@@ -52,8 +58,8 @@ export function Tour({ from }: { from?: string }) {
   );
 }
 
-const CARDS: { title: string; text: string; sketch: ReactNode }[] = [
-  {
+const CARD: Record<TourCardId, { title: string; text: string; sketch: ReactNode }> = {
+  plan: {
     title: "Plan anlegen",
     text: "Unter „Pläne“ gibst du deinem Krafttraining einen Namen, z. B. Push oder Ganzkörper A, und tippst auf „Anlegen“.",
     sketch: (
@@ -69,7 +75,7 @@ const CARDS: { title: string; text: string; sketch: ReactNode }[] = [
       </>
     ),
   },
-  {
+  exercises: {
     title: "Übungen hinzufügen",
     text: "Im Plan auf „Übung hinzufügen“ tippen. Such in der Liste oder tipp einen neuen Namen ein und leg die Übung selbst an.",
     sketch: (
@@ -85,7 +91,7 @@ const CARDS: { title: string; text: string; sketch: ReactNode }[] = [
       </>
     ),
   },
-  {
+  order: {
     title: "Reihenfolge ändern",
     text: "Halte eine Übung am Griff ⠿ und zieh sie an ihren Platz. Tippst du auf die Übung, stellst du Sätze und Wiederholungen ein.",
     sketch: (
@@ -96,7 +102,52 @@ const CARDS: { title: string; text: string; sketch: ReactNode }[] = [
       </div>
     ),
   },
-  {
+  endurance: {
+    title: "Ausdauer-Art anlegen",
+    text: "Unter „Pläne“ → „Ausdauer“ legst du z. B. „Rad Zone 2“ an: Sportart, Ziel als Dauer oder Distanz, Pulszone und wie das Ziel steigen soll.",
+    sketch: (
+      <Mock className="divide-y divide-line">
+        {[["Zone 2", "Laufen", "45 min · Zone 2: 114–133"], ["Rad Zone 2", "Rad indoor", "50 min · Zone 2: 114–133"]].map(([n, s, t]) => (
+          <div key={n} className="flex items-center gap-2 px-3 py-2">
+            <Marker kind="runPlan" />
+            <span className="flex-1"><b className="block text-sm">{n} <span className="font-normal text-soft">· {s}</span></b><span className="text-xs text-soft">{t}</span></span>
+          </div>
+        ))}
+      </Mock>
+    ),
+  },
+  log: {
+    title: "Eintragen nach dem Training",
+    text: "Distanz, Zeit und Ø-Puls von deiner Uhr eintragen. Die App rechnet das Tempo aus und vergleicht mit dem letzten Mal.",
+    sketch: (
+      <>
+        <div className="grid grid-cols-3 gap-2">
+          {[["Distanz", "18,2 km"], ["Zeit", "45:00"], ["Ø Puls", "128"]].map(([l, v]) => (
+            <Mock key={l} className="px-2 py-1.5"><span className="block text-[10px] text-soft">{l}</span><b className="text-sm tnum">{v}</b></Mock>
+          ))}
+        </div>
+        <Mock className="mt-2 px-3 py-2 text-sm"><b className="text-lg text-plate-ink tnum">24,3</b> <span className="text-soft">km/h</span>
+          <span className="block text-xs text-soft">Letztes Mal: +0,8 km/h, Puls −6 Schläge</span></Mock>
+      </>
+    ),
+  },
+  zones: {
+    title: "Pulszonen und Steigerung",
+    text: "Trag unter „Ich“ deine Max-HF ein. Bleibst du in der Zone und schaffst das Ziel, steigt es beim nächsten Mal, höchstens einmal pro Woche.",
+    sketch: (
+      <>
+        <div className="grid grid-cols-5 gap-1 text-center">
+          {[[1, "95–114"], [2, "114–133"], [3, "133–152"], [4, "152–171"], [5, "171–190"]].map(([z, r]) => (
+            <span key={z} className={`rounded-md py-1.5 ${z === 2 ? "bg-tint text-plate-ink" : "bg-surface"}`}>
+              <span className="block text-[10px] font-semibold">Zone {z}</span><span className="block text-[10px] tnum">{r}</span>
+            </span>
+          ))}
+        </div>
+        <Mock className="mt-2 px-3 py-2 text-sm">50 min · Zone 2 <span className="block text-xs text-ok">Gesteigert: letztes Mal 45 min geschafft</span></Mock>
+      </>
+    ),
+  },
+  week: {
     title: "Deine Woche",
     text: "Unter „Pläne“ legst du fest, an welchem Tag was dran ist. Auf der Startseite verschiebst du mit „Heute Pause“ oder „Woche ändern“, die App plant den Rest mit.",
     sketch: (
@@ -116,7 +167,7 @@ const CARDS: { title: string; text: string; sketch: ReactNode }[] = [
       </>
     ),
   },
-];
+};
 
 function Mock({ className = "", children }: { className?: string; children: ReactNode }) {
   return <div className={`rounded-xl border border-line bg-surface shadow-sm ${className}`}>{children}</div>;

@@ -1,4 +1,4 @@
-import { PRESETS, type DraftRef } from "../../lib/presets";
+import type { DraftRef, Preset } from "../../lib/presets";
 import { Marker } from "../plan/Marker";
 import { WEEKDAYS } from "../plan/names";
 
@@ -15,10 +15,10 @@ function MiniWeek({ week }: { week: DraftRef[][] }) {
   );
 }
 
-export function StepPreset({ value, onChange, currentWeek }: { value: string; onChange: (id: string) => void; currentWeek: DraftRef[][] | null }) {
+export function StepPreset({ value, onChange, currentWeek, presets }: { value: string; onChange: (id: string) => void; currentWeek: DraftRef[][] | null; presets: Preset[] }) {
   const options = [
     ...(currentWeek ? [{ id: "keep", name: "Aktuelle Woche behalten", description: "Deine bisherige Musterwoche", week: currentWeek }] : []),
-    ...PRESETS,
+    ...presets,
   ];
   return (
     <div>
