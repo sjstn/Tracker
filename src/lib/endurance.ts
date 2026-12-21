@@ -1,0 +1,96 @@
+import type { Run, RunPlan, Sport, SwimStyle } from "../db/types";
+import { addDays } from "./days";
+import { fmt, fmtPace } from "./format";
+import { zoneCheck } from "./hrZones";
+import { checkRun } from "./runTarget";
+import { isBike, roundDistanceKm } from "./sports";
+import { mondayOf } from "./weeks";
+
+const MINUS = "−";
+const signed = (n: number, text: string) => `${n > 0 ? "+" : MINUS}${text}`;
+
+/** Jüngste frühere Einheit derselben Art und Sportart (beim Schwimmen auch desselben Stils). */
+export function lastComparable(
+  runs: Run[],
+  cur: { id?: number; date: string; sport: Sport; runPlanId: number | null; swimStyle: SwimStyle | null },
+): Run | null {
+  const candidates = runs.filter((r) =>
+    r.id !== cur.id && r.date <= cur.date && r.sport === cur.sport
+    && (r.runPlanId ?? null) === cur.runPlanId
+    && (cur.sport !== "swim" || r.swimStyle === cur.swimStyle));
+  candidates.sort((a, b) => b.date.localeCompare(a.date) || (b.id ?? 0) - (a.id ?? 0));
+  return candidates[0] ?? null;
+}
+
+/** Veränderung gegenüber dem letzten Mal: Tempo in der Form der Sportart, Puls in Schlägen. */
+export function compareRuns(sport: Sport, last: Run, km: number, seconds: number, avgHr: number | null): { tempo: string | null; hr: string | null } {
+  let tempo: string | null = null;
+  if (km > 0 && seconds > 0 && last.km > 0 && last.seconds > 0) {
+    if (isBike(sport)) {
+      const d = Math.round((km / (seconds / 3600) - last.km / (last.seconds / 3600)) * 10) / 10;
+      tempo = d === 0 ? "gleich" : signed(d, `${fmt(Math.abs(d), 1)} km/h`);
+    } else {
+      const per = (k: number, s: number) => (sport === "swim" ? s / (k * 10) : s / k);
+      const d = Math.round(per(km, seconds) - per(last.km, last.seconds));
+      tempo = d === 0 ? "gleich" : signed(d, `${fmtPace(Math.abs(d))} ${sport === "swim" ? "/100 m" : "/km"}`);
+    }
+  }
+  let hr: string | null = null;
+  if (avgHr !== null && last.avgHr !== null) {
+    const d = avgHr - last.avgHr;
+    hr = d === 0 ? "gleich" : signed(d, `${Math.abs(d)} Schläge`);
+  }
+  return { tempo, hr };
+}
+
+const roundTarget = (plan: Pick<RunPlan, "sport" | "targetKind">, v: number) =>
+  plan.targetKind === "duration" ? Math.round(v / 60) * 60 : roundDistanceKm(plan.sport, v);
+
+/** Neues Ziel nach einer Einheit, oder null. Ziel erreicht, Puls nicht über der Zone, diese Woche noch nicht gesteigert, unter der Obergrenze. */
+export function nextTarget(
+  plan: RunPlan,
+  run: Pick<Run, "km" | "seconds" | "date">,
+  zone: "in" | "high" | "low" | null,
+): { targetValue: number; lastIncreaseOn: string } | null {
+  if (!plan.incrementType || !plan.incrementValue || plan.targetCap === null || plan.targetKind === "none") return null;
+  if (zone === "high" || !checkRun(plan, run.km, run.seconds).reached) return null;
+  if (plan.lastIncreaseOn && mondayOf(plan.lastIncreaseOn) === mondayOf(run.date)) return null;
+  const raw = plan.incrementType === "percent" ? plan.targetValue * (1 + plan.incrementValue / 100) : plan.targetValue + plan.incrementValue;
+  const next = Math.min(roundTarget(plan, raw), plan.targetCap);
+  return next > plan.targetValue ? { targetValue: next, lastIncreaseOn: run.date } : null;
+}
+
+const HEADROOM = 5;      // Schläge Luft bis zur Zonen-Obergrenze für "mehr"
+const STEP = 0.03;       // ±3 %
+
+export type Guidance = { kind: "more" | "same" | "less"; km: number; durationSec: number } | { kind: "more" | "same" | "less"; seconds: number };
+
+/** Orientierung bei Arten mit Zone aus der letzten Einheit mit Puls. Die Zone geht vor, das hier ist nur ein Hinweis. */
+export function guidance(plan: RunPlan, last: Run | null): Guidance | null {
+  if (!plan.hrZone || !last || last.avgHr === null || last.hrZoneMax === null || !(last.km > 0) || !(last.seconds > 0)) return null;
+  const room = last.hrZoneMax - last.avgHr;
+  const kind = room >= HEADROOM ? "more" : room >= 0 ? "same" : "less";
+  const f = kind === "more" ? 1 + STEP : kind === "less" ? 1 - STEP : 1;
+  if (plan.targetKind === "distance") {
+    const seconds = (last.seconds / last.km) * plan.targetValue;
+    // Mehr Luft heißt schneller: Zeit −3 %, zu hoch: +3 %
+    return { kind, seconds: Math.round(seconds * (2 - f)) };
+  }
+  const durationSec = plan.targetKind === "duration" ? plan.targetValue : last.seconds;
+  return { kind, km: roundDistanceKm(plan.sport, (last.km / last.seconds) * durationSec * f), durationSec };
+}
+
+/** Tempo (s/km) in der Zone: Schnitt der letzten 3 gegen 3 Einheiten von mindestens 4 Wochen davor. */
+export function zoneProgress(runs: Run[]): { before: number; now: number } | null {
+  const inZone = runs
+    .filter((r) => r.avgHr !== null && r.hrZoneMin !== null && r.hrZoneMax !== null && r.km > 0 && r.seconds > 0
+      && zoneCheck(r.avgHr, r.hrZoneMin, r.hrZoneMax) === "in")
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (!inZone.length) return null;
+  const recent = inZone.slice(-3);
+  const cutoff = addDays(inZone[inZone.length - 1].date, -28);
+  const older = inZone.filter((r) => r.date <= cutoff).slice(-3);
+  if (!older.length) return null;
+  const avg = (xs: Run[]) => Math.round(xs.reduce((t, r) => t + r.seconds / r.km, 0) / xs.length);
+  return { before: avg(older), now: avg(recent) };
+}
