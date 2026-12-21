@@ -122,11 +122,26 @@ Der Puls wird mit einer Garmin Forerunner 265 gemessen. Die Werte (Zeit, Distanz
 
 **Steigerung je Ausdauer-Art** (wie die Gewichtsvorschläge im Gym, Ziel: allgemeine Fitness):
 - Eine Art mit Ziel (Dauer oder Distanz) kann eine Steigerung haben: **fest** (z. B. +5 min oder +0,5 km bzw. +100 m beim Schwimmen) oder **in Prozent** (z. B. +10 %). Standard ist keine Steigerung.
-- Felder an `RunPlan`: `incrementType: "fixed" | "percent" | null` und `incrementValue: number | null`, in der Einheit des Ziels.
-- Regel: War die letzte Einheit dieser Art im Ziel und, falls die Art eine Zone hat, im Zonen-Check nicht „zu hoch“, schlägt die App fürs nächste Mal Ziel + Steigerung vor. Sonst bleibt der Vorschlag beim bisherigen Ziel.
+- Zu jeder Steigerung gehört eine **Obergrenze** (Pflicht, z. B. „bis 60 min“). Ist sie erreicht, bleibt das Ziel dort.
+- **Höchstens eine Steigerung pro Kalenderwoche** (Mo–So) je Art, egal wie viele Einheiten.
+- Felder an `RunPlan`: `incrementType: "fixed" | "percent" | null`, `incrementValue: number | null`, `targetCap: number | null` (in der Einheit des Ziels, wie `targetValue` gespeichert), `lastIncreaseOn: string | null` (YYYY-MM-DD).
+- Regel beim Speichern einer Einheit dieser Art: Ziel erreicht **und** (keine Zone **oder** Zonen-Check nicht „zu hoch“) **und** in dieser Kalenderwoche noch nicht gesteigert ⇒ `targetValue = min(targetValue + Schritt, targetCap)`, `lastIncreaseOn = Datum der Einheit`. Sonst bleibt das Ziel.
 - Dauer wird auf ganze Minuten gerundet, Distanz auf 0,1 km bzw. beim Schwimmen auf 25 m.
-- Wird der Vorschlag erreicht, gilt er künftig als neues Ziel der Art. Das gespeicherte Ziel wird beim Speichern der Einheit hochgesetzt, damit Plan, „Heute“-Karte und Zoneninfo die aktuelle Zahl zeigen.
-- Der Vorschlag steht auf der „Heute“-Karte und im Formular, z. B. „Heute: 50 min (letztes Mal 45 min geschafft)“.
+- Das Ziel steht auf der „Heute“-Karte und im Formular. Wurde es gerade gesteigert, mit Hinweis, z. B. „50 min (letztes Mal 45 min geschafft)“.
+
+**Puls-Orientierung bei Arten mit Zone:**
+
+Bei Zone-Training ist der Fortschritt „bei gleichem Puls schneller“, nicht „länger“. Die Zone geht immer vor. Die Orientierung ist ein Hinweis, kein Ziel.
+- Grundlage ist die letzte Einheit dieser Art mit Ø-Puls. „Luft“ = Zonen-Obergrenze − Ø-Puls (mit den am Eintrag gespeicherten Grenzen).
+- Orientierung für dieselbe Dauer wie das Dauerziel der Art; ohne Dauerziel für die Dauer der letzten Einheit:
+  - Luft ≥ 5 Schläge: Strecke **+3 %** → „Du hattest Luft: in 45 min sind etwa 5,4 km drin (letztes Mal 5,2 km bei Ø 128, Zone bis 135).“
+  - 0 ≤ Luft < 5: **gleiche Strecke** → „Gleiches Tempo wie letztes Mal: etwa 5,2 km.“
+  - über der Zone: Strecke **−3 %** → „Letztes Mal zu hoch, heute etwas langsamer: etwa 5,0 km.“
+  - Die Strecke wird auf die letzte Einheit auf ihre Dauer hochgerechnet, bevor ±3 % angewendet werden (Tempo × Dauer). Gerundet auf 0,1 km bzw. 25 m beim Schwimmen.
+- Bei einer Art mit Zone und **Distanzziel** gilt dasselbe als Zeit: Luft ⇒ etwa 3 % schneller, knapp ⇒ gleiche Zeit, zu hoch ⇒ etwa 3 % langsamer.
+- Ohne letzte Einheit mit Puls gibt es keine Orientierung, nur die Zoneninfo.
+- Die Orientierung steht unter der Zoneninfo auf der „Heute“-Karte und im Formular.
+- **Fortschritt in der Zone** auf der Bearbeiten-Seite der Art: Tempo der Einheiten mit Zonen-Check ✓. Angezeigt wird der Schnitt der letzten 3 solchen Einheiten gegen den Schnitt der 3 Einheiten, die mindestens 4 Wochen davor liegen (sofern vorhanden), z. B. „Tempo in Zone 2: vor 4 Wochen 6:45 /km, jetzt 6:20 /km“.
 
 ## Eigene Entscheidungen (zum Prüfen)
 
@@ -134,6 +149,7 @@ Der Puls wird mit einer Garmin Forerunner 265 gemessen. Die Werte (Zeit, Distanz
 - Freier Eintrag: Sportart vorbelegt mit der zuletzt genutzten, Art optional wählbar.
 - Sportart einer Art änderbar, Vergleich filtert zusätzlich nach Sportart.
 - Toleranzen: Rad 0,2 km, Schwimmen 25 m.
+- Puls-Orientierung: Schwelle 5 Schläge Luft, Schritte ±3 %, Vergleich „letzte 3 vs. 3 von vor mindestens 4 Wochen“.
 
 - Wochenkennzahl „Ausdauer“ als Zeit statt km.
 - Stile: Kraul, Brust, Rücken, Delfin, gemischt.
