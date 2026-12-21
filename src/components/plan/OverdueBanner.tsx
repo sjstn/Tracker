@@ -8,6 +8,7 @@ import { navigate } from "../../lib/router";
 import { openItems, postponeOverdue, skipOverdue } from "../../lib/schedule";
 import { Button, Card, toast } from "../ui";
 import { planAction } from "./actions";
+import { RestartSheet } from "./RestartSheet";
 import { itemName, type PlanNames } from "./names";
 
 const longDay = (iso: string) => parseDay(iso).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "numeric" });
@@ -17,6 +18,7 @@ export function OverdueBanner({ days, today, names }: { days: PlanDay[]; today: 
   const single = days.length === 1 ? days[0] : null;
   const settings = useLiveQuery(() => getSettings(), []);
   const [busy, setBusy] = useState(false);
+  const [restart, setRestart] = useState(false);
   const recent = [...days].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 7);
   const run = async (fn: Parameters<typeof planAction>[0], msg: string) => {
     if (busy) return;
@@ -59,7 +61,9 @@ export function OverdueBanner({ days, today, names }: { days: PlanDay[]; today: 
           <Button disabled={busy} onClick={() => run((d, c) => postponeOverdue(d, today, c), settings?.shiftMode === "fixedWeek" ? "Verschoben – was nicht mehr in die Woche passt, ist ausgelassen" : "Verschoben")}>{single ? "Verschieben" : "Alle verschieben"}</Button>
           <Button disabled={busy} onClick={() => run((d) => skipOverdue(d, today), "Als ausgelassen markiert")}>{single ? "Ausgelassen" : "Alle ausgelassen"}</Button>
         </div>
+        {settings?.shiftMode === "continuous" && <Button disabled={busy} onClick={() => setRestart(true)}>Neu einsteigen</Button>}
       </div>
+      <RestartSheet open={restart} onClose={() => setRestart(false)} today={today} />
     </Card>
   );
 }

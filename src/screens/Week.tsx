@@ -2,11 +2,12 @@
 import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useState } from "react";
-import { db } from "../db/db";
+import { db, getSettings } from "../db/db";
 import type { PlanDay, PlanItem } from "../db/types";
 import { Button, Empty, Header, Sheet } from "../components/ui";
 import { planAction } from "../components/plan/actions";
 import { Marker } from "../components/plan/Marker";
+import { RestartSheet } from "../components/plan/RestartSheet";
 import { itemName, usePlanNames, type PlanNames } from "../components/plan/names";
 import { addDays } from "../lib/days";
 import { niceDate } from "../lib/format";
@@ -19,6 +20,12 @@ export function Week() {
   const days = useLiveQuery(() => db.planDays.where("date").between(today, addDays(today, 6), true, true).toArray(), [today]);
   const [picked, setPicked] = useState<string | null>(null); // Antipp-Modus: gewähltes Item
   const [ask, setAsk] = useState<{ itemId: string; target: string } | null>(null);
+  const [restart, setRestart] = useState(false);
+  // Neu einsteigen nur bei fortlaufendem Plan und solange kein geplantes Training läuft
+  const restartState = useLiveQuery(async () => {
+    const [s, draft] = await Promise.all([getSettings(), db.drafts.get("current")]);
+    return { show: s.shiftMode === "continuous" && s.weekTemplate.some((d) => d.length > 0), blocked: !!draft?.planItemId };
+  }, []);
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     // Kurz halten, damit normales Scrollen nicht zum Ziehen wird
@@ -44,6 +51,9 @@ export function Week() {
     <div>
       <Header title="Woche ändern" onBack />
       <p className="mb-3 text-sm text-soft">Training am Griff ⠿ ziehen oder antippen und dann den Zieltag antippen. Auf einem belegten Tag wählst du Tauschen oder Dazulegen.</p>
+      {restartState?.show && (
+        <Button className="mb-3 w-full" disabled={restartState.blocked} onClick={() => setRestart(true)}>Neu einsteigen</Button>
+      )}
       {!days.length && <Empty>Noch kein Wochenplan. Leg ihn unter „Pläne“ an.</Empty>}
       <DndContext sensors={sensors} onDragEnd={onDragEnd}>
         <ul className="grid gap-2">
@@ -52,6 +62,7 @@ export function Week() {
           ))}
         </ul>
       </DndContext>
+      <RestartSheet open={restart} onClose={() => setRestart(false)} today={today} />
       <Sheet open={!!ask} onClose={() => setAsk(null)} title="Tag ist schon belegt">
         <div className="grid gap-2 pb-2">
           <Button variant="plate" onClick={() => ask && apply(ask.itemId, ask.target, "swap")}>Tauschen</Button>

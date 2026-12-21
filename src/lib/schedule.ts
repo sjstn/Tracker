@@ -209,7 +209,7 @@ export interface RestartOption {
 /** Wählbare Einstiegspunkte: jeder Musterwochentag mit Trainings, samt der Einheit danach. */
 export function restartOptions(template: TrainingRef[][]): RestartOption[] {
   const n = template.length;
-  return template.flatMap((refs, seq) => {
+  return template.flatMap((refs, seq): RestartOption[] => {
     if (!refs.length) return [];
     for (let k = 1; k < n; k++) {
       const next = template[(seq + k) % n];
