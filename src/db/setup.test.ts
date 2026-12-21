@@ -1,3 +1,4 @@
+import { blankRunPlanForm } from "../lib/runTarget";
 // src/db/setup.test.ts
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
@@ -73,8 +74,8 @@ describe("Assistent speichern", () => {
     await completeSetup(await draftFor(db, {
       week: hybrid,
       runTargets: {
-        "zone 2": { name: "Zone 2", targetKind: "duration", target: "60", paceFrom: "", paceTo: "" },
-        longrun: { name: "Longrun", targetKind: "distance", target: "", paceFrom: "", paceTo: "" },
+        "zone 2": { ...blankRunPlanForm("Zone 2"), target: "60" },
+        longrun: { ...blankRunPlanForm("Longrun"), targetKind: "distance", target: "" },
       },
     }), isoDate(), db);
     const plans = await db.runPlans.toArray();

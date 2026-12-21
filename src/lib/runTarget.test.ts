@@ -2,8 +2,8 @@ import { RUN_PLAN_FIELD_DEFAULTS } from "../db/db";
 import { describe, expect, it } from "vitest";
 import { checkRun, describeTarget, formFromRunPlan, runPlanFromForm, validateRunPlan, type RunPlanForm } from "./runTarget";
 
-const z2 = { targetKind: "duration" as const, targetValue: 45 * 60, paceMin: 390, paceMax: 420 };
-const longrun = { targetKind: "distance" as const, targetValue: 15, paceMin: 375, paceMax: 405 };
+const z2 = { sport: "run" as const, hrZone: null, targetKind: "duration" as const, targetValue: 45 * 60, paceMin: 390, paceMax: 420 };
+const longrun = { sport: "run" as const, hrZone: null, targetKind: "distance" as const, targetValue: 15, paceMin: 375, paceMax: 405 };
 
 describe("checkRun", () => {
   it("prüft Dauer und Pace", () => {
@@ -34,22 +34,65 @@ describe("describeTarget", () => {
   });
 });
 
-describe("Laufart-Formular", () => {
-  const ok: RunPlanForm = { name: "Zone 2", targetKind: "duration", target: "45", paceFrom: "6,30", paceTo: "7:00" };
+describe("Ziele je Sportart und Zone", () => {
+  const zone2 = { sport: "run", targetKind: "duration", targetValue: 2700, paceMin: null, paceMax: null, hrZone: 2 } as const;
+  it("beschreibt Zone mit Schlägen, Schwimmen in Metern, freies Ziel", () => {
+    expect(describeTarget(zone2, 190)).toBe("45 min · Zone 2: 114–133");
+    expect(describeTarget(zone2, null)).toBe("45 min · Zone 2");
+    expect(describeTarget({ ...zone2, sport: "swim", targetKind: "distance", targetValue: 1.5, hrZone: null }, 190)).toBe("1.500 m");
+    expect(describeTarget({ ...zone2, targetKind: "none", hrZone: null }, 190)).toBe("Einfach machen");
+    expect(describeTarget({ ...zone2, targetKind: "none" }, 190)).toBe("Zone 2: 114–133");
+    expect(describeTarget({ ...z2, sport: "bike_indoor" })).toBe("45 min");
+  });
+  it("Toleranz je Sportart, freies Ziel gilt als erreicht, Pace nur beim Laufen", () => {
+    const swim = { ...zone2, sport: "swim", targetKind: "distance", targetValue: 1.5 } as const;
+    expect(checkRun(swim, 1.48, 1800).reached).toBe(true);
+    expect(checkRun(swim, 1.45, 1800).reached).toBe(false);
+    expect(checkRun({ ...zone2, targetKind: "none" }, 1, 60).reached).toBe(true);
+    expect(checkRun({ ...z2, sport: "bike_outdoor" }, 20, 2700).pace).toBeNull();
+  });
+});
+
+describe("Arten-Formular", () => {
+  const ok: RunPlanForm = { name: "Zone 2", sport: "run", swimStyle: "", targetKind: "duration", target: "45", paceFrom: "6,30", paceTo: "7:00",
+    hrZone: "", incrementType: "", increment: "", cap: "" };
 
   it("wandelt Minuten und Pace in Sekunden und zurück", () => {
     expect(validateRunPlan(ok)).toEqual({});
     const p = runPlanFromForm(ok);
-    expect(p).toEqual({ name: "Zone 2", targetKind: "duration", targetValue: 2700, paceMin: 390, paceMax: 420 });
+    expect(p).toEqual({ name: "Zone 2", sport: "run", swimStyle: null, targetKind: "duration", targetValue: 2700, paceMin: 390, paceMax: 420,
+      hrZone: null, incrementType: null, incrementValue: null, targetCap: null });
     expect(formFromRunPlan({ ...RUN_PLAN_FIELD_DEFAULTS, ...p, id: 1, order: 0 })).toEqual({ ...ok, paceFrom: "6:30" });
+  });
+
+  it("Schwimmen in Metern, Steigerung und Zone überleben die Rundreise", () => {
+    const swim: RunPlanForm = { ...ok, name: "Kraul", sport: "swim", swimStyle: "freestyle", targetKind: "distance", target: "1500", paceFrom: "", paceTo: "",
+      hrZone: "2", incrementType: "fixed", increment: "100", cap: "2500" };
+    expect(validateRunPlan(swim)).toEqual({});
+    const p = runPlanFromForm(swim);
+    expect(p).toMatchObject({ sport: "swim", swimStyle: "freestyle", targetValue: 1.5, hrZone: 2, incrementType: "fixed", incrementValue: 0.1, targetCap: 2.5, paceMin: null });
+    expect(formFromRunPlan({ ...RUN_PLAN_FIELD_DEFAULTS, ...p, id: 1, order: 0 })).toEqual(swim);
+    const dur = runPlanFromForm({ ...ok, incrementType: "fixed", increment: "5", cap: "60" });
+    expect(dur).toMatchObject({ incrementValue: 300, targetCap: 3600 });
+    expect(runPlanFromForm({ ...ok, incrementType: "percent", increment: "10", cap: "60" })).toMatchObject({ incrementValue: 10, targetCap: 3600 });
+  });
+
+  it("Pace nur beim Laufen, freies Ziel ohne Steigerung", () => {
+    expect(runPlanFromForm({ ...ok, sport: "bike_indoor" })).toMatchObject({ paceMin: null, paceMax: null });
+    expect(runPlanFromForm({ ...ok, targetKind: "none", target: "", incrementType: "fixed", increment: "5", cap: "60" }))
+      .toMatchObject({ targetValue: 0, incrementType: null, incrementValue: null, targetCap: null });
+    expect(validateRunPlan({ ...ok, targetKind: "none", target: "" })).toEqual({});
   });
 
   it("erklärt Fehler am Feld", () => {
     expect(validateRunPlan({ ...ok, name: " " }).name).toBeTruthy();
     expect(validateRunPlan({ ...ok, target: "" }).target).toContain("Minuten");
     expect(validateRunPlan({ ...ok, targetKind: "distance", target: "0" }).target).toContain("km");
+    expect(validateRunPlan({ ...ok, sport: "swim", targetKind: "distance", target: "0" }).target).toContain("Meter");
     expect(validateRunPlan({ ...ok, paceFrom: "6:99" }).paceFrom).toBeTruthy();
     expect(validateRunPlan({ ...ok, paceFrom: "7:10" }).paceTo).toBeTruthy();
     expect(validateRunPlan({ ...ok, paceFrom: "", paceTo: "" })).toEqual({});
+    expect(validateRunPlan({ ...ok, incrementType: "fixed", increment: "5", cap: "40" }).cap).toBe("Die Obergrenze muss über dem Ziel liegen.");
+    expect(validateRunPlan({ ...ok, incrementType: "fixed", increment: "", cap: "60" }).increment).toBeTruthy();
   });
 });

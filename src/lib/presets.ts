@@ -1,6 +1,6 @@
 import { RUN_PLAN_FIELD_DEFAULTS } from "../db/db";
 import type { RunPlan, TrainingRef } from "../db/types";
-import { formFromRunPlan, type RunPlanForm } from "./runTarget";
+import { blankRunPlanForm, formFromRunPlan, type RunPlanForm } from "./runTarget";
 
 /** Training im Entwurf des Assistenten, über den Namen statt über eine ID. */
 export type DraftRef = { kind: "routine"; name: string } | { kind: "runPlan"; name: string };
@@ -71,5 +71,5 @@ export function defaultRunForm(name: string, existing?: RunPlan): RunPlanForm {
   if (existing) return formFromRunPlan(existing);
   const d = RUN_DEFAULTS[nameKey(name)];
   if (d) return formFromRunPlan({ ...RUN_PLAN_FIELD_DEFAULTS, ...d, name, order: 0 });
-  return { name, targetKind: "duration", target: "45", paceFrom: "", paceTo: "" };
+  return blankRunPlanForm(name);
 }
