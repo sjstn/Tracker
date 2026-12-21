@@ -1,5 +1,5 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { db } from "../db/db";
 import type { PlanDay, Run, WorkoutSession } from "../db/types";
 import { addDays } from "../lib/days";
@@ -38,7 +38,8 @@ export function WeekStrip({ today, planActive }: { today: string; planActive: bo
   const [page, setPage] = useState(current);
   const placed = useRef(false);
 
-  // Beim Öffnen ohne Animation auf "Diese Woche"; sobald die Daten weitere Wochen davor ergeben, dort bleiben
+  // Beim Öffnen ohne Animation auf "Diese Woche". Neue Woche (App lief über Sonntag weiter): Home setzt den Streifen
+  // per key neu auf, dadurch steht er wieder auf der aktuellen Woche.
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el || !data || placed.current) return;
@@ -46,8 +47,6 @@ export function WeekStrip({ today, planActive }: { today: string; planActive: bo
     setPage(current);
     placed.current = true;
   }, [data, current]);
-  // Tageswechsel (App bleibt offen): wieder auf die aktuelle Woche
-  useEffect(() => { placed.current = false; }, [today]);
 
   const onScroll = () => {
     const el = scroller.current;

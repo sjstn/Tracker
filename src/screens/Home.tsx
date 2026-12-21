@@ -7,6 +7,7 @@ import { WeekSetupCard } from "../components/setup/WeekSetupCard";
 import { TodayPlan } from "../components/plan/TodayPlan";
 import { Button, Empty, Section } from "../components/ui";
 import { parseDay } from "../lib/format";
+import { mondayOf } from "../lib/weeks";
 import { navigate } from "../lib/router";
 import { useToday } from "../lib/useToday";
 import { HistoryList } from "./History";
@@ -35,7 +36,7 @@ export function Home() {
         {settings.name && <><span className="font-medium text-ink">Hallo, {settings.name}</span> · </>}
         {parseDay(today).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}
       </p>
-      <WeekStrip today={today} planActive={planActive} />
+      <WeekStrip key={mondayOf(today)} today={today} planActive={planActive} />
 
       {draft ? (
         <button type="button" onClick={() => navigate("workout")}
