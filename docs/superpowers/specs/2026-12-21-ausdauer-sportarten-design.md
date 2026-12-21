@@ -137,7 +137,7 @@ Bei Zone-Training ist der Fortschritt „bei gleichem Puls schneller“, nicht �
   - Luft ≥ 5 Schläge: Strecke **+3 %** → „Du hattest Luft: in 45 min sind etwa 5,4 km drin (letztes Mal 5,2 km bei Ø 128, Zone bis 135).“
   - 0 ≤ Luft < 5: **gleiche Strecke** → „Gleiches Tempo wie letztes Mal: etwa 5,2 km.“
   - über der Zone: Strecke **−3 %** → „Letztes Mal zu hoch, heute etwas langsamer: etwa 5,0 km.“
-  - Die Strecke wird auf die letzte Einheit auf ihre Dauer hochgerechnet, bevor ±3 % angewendet werden (Tempo × Dauer). Gerundet auf 0,1 km bzw. 25 m beim Schwimmen.
+  - Die Strecke der letzten Einheit wird über ihr Tempo auf die Orientierungs-Dauer umgerechnet (Tempo × Dauer), dann kommen die ±3 % dazu. Gerundet auf 0,1 km bzw. 25 m beim Schwimmen.
 - Bei einer Art mit Zone und **Distanzziel** gilt dasselbe als Zeit: Luft ⇒ etwa 3 % schneller, knapp ⇒ gleiche Zeit, zu hoch ⇒ etwa 3 % langsamer.
 - Ohne letzte Einheit mit Puls gibt es keine Orientierung, nur die Zoneninfo.
 - Die Orientierung steht unter der Zoneninfo auf der „Heute“-Karte und im Formular.
