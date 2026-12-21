@@ -28,6 +28,7 @@ Der Puls wird mit einer Garmin Forerunner 265 gemessen. Die Werte (Zeit, Distanz
 - Keine Intervall-Struktur innerhalb einer Einheit.
 - Keine Zeitreihen oder Diagramme pro Sportart. Der Vergleich mit dem letzten Mal reicht vorerst.
 - Keine eigenen Zonenmodelle (Herzfrequenzreserve, Laktatschwelle). Nur % der Max-HF.
+- Kein Trainingscoach mit Wochenminuten-Zielen oder Verteilungs-Empfehlungen. Der kommt später als eigener Schritt; vorerst reicht die einstellbare Steigerung je Art.
 
 ## Anti-Ziele
 
@@ -118,6 +119,14 @@ Der Puls wird mit einer Garmin Forerunner 265 gemessen. Die Werte (Zeit, Distanz
 - Schwimmziele werden in Metern eingegeben und angezeigt, gespeichert in km.
 - Toleranz beim Ziel-Check: Laufen 0,1 km, Rad 0,2 km, Schwimmen 25 m.
 - Bei Dauerzielen bleibt die Toleranz von 60 s.
+
+**Steigerung je Ausdauer-Art** (wie die Gewichtsvorschläge im Gym, Ziel: allgemeine Fitness):
+- Eine Art mit Ziel (Dauer oder Distanz) kann eine Steigerung haben: **fest** (z. B. +5 min oder +0,5 km bzw. +100 m beim Schwimmen) oder **in Prozent** (z. B. +10 %). Standard ist keine Steigerung.
+- Felder an `RunPlan`: `incrementType: "fixed" | "percent" | null` und `incrementValue: number | null`, in der Einheit des Ziels.
+- Regel: War die letzte Einheit dieser Art im Ziel und, falls die Art eine Zone hat, im Zonen-Check nicht „zu hoch“, schlägt die App fürs nächste Mal Ziel + Steigerung vor. Sonst bleibt der Vorschlag beim bisherigen Ziel.
+- Dauer wird auf ganze Minuten gerundet, Distanz auf 0,1 km bzw. beim Schwimmen auf 25 m.
+- Wird der Vorschlag erreicht, gilt er künftig als neues Ziel der Art. Das gespeicherte Ziel wird beim Speichern der Einheit hochgesetzt, damit Plan, „Heute“-Karte und Zoneninfo die aktuelle Zahl zeigen.
+- Der Vorschlag steht auf der „Heute“-Karte und im Formular, z. B. „Heute: 50 min (letztes Mal 45 min geschafft)“.
 
 ## Eigene Entscheidungen (zum Prüfen)
 
