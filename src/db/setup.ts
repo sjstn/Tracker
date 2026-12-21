@@ -1,5 +1,5 @@
 // src/db/setup.ts
-import { db, getSettings, type AppDB } from "./db";
+import { db, getSettings, RUN_PLAN_FIELD_DEFAULTS, type AppDB } from "./db";
 import { saveWeekSetup } from "./schedule";
 import type { ProgressionFields, Routine, RunPlan, Settings, ShiftMode } from "./types";
 import { isoDate } from "../lib/format";
@@ -67,7 +67,7 @@ export async function completeSetup(draft: SetupDraft, today = isoDate(), databa
       if (Object.keys(validateRunPlan({ ...form, name })).length) form = defaultRunForm(name, existing);
       const { targetKind, targetValue, paceMin, paceMax } = runPlanFromForm({ ...form, name });
       if (existing) await database.runPlans.update(existing.id!, { targetKind, targetValue, paceMin, paceMax });
-      else await database.runPlans.add({ name, targetKind, targetValue, paceMin, paceMax, order: runPlans.length + missing.runPlans.indexOf(name) });
+      else await database.runPlans.add({ ...RUN_PLAN_FIELD_DEFAULTS, name, targetKind, targetValue, paceMin, paceMax, order: runPlans.length + missing.runPlans.indexOf(name) });
     }
 
     const routineIds = new Map((await database.routines.toArray()).map((r) => [nameKey(r.name), r.id!] as [string, number]));

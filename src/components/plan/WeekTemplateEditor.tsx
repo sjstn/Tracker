@@ -30,7 +30,7 @@ export function WeekTemplateEditor() {
   const remove = (day: number, k: number) => save(tpl.map((d, i) => (i === day ? d.filter((_, j) => j !== k) : d)));
   const options: [string, TrainingRef[]][] = [
     ["Krafttraining", names.routines.map((r) => ({ kind: "routine" as const, id: r.id! }))],
-    ["Laufen", names.runPlans.map((r) => ({ kind: "runPlan" as const, id: r.id! }))],
+    ["Ausdauer", names.runPlans.map((r) => ({ kind: "runPlan" as const, id: r.id! }))],
   ];
 
   return (

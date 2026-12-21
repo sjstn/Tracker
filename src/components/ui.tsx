@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 import { back } from "../lib/router";
 
 type Variant = "primary" | "plate" | "track" | "ghost" | "danger" | "quiet";
@@ -169,4 +169,23 @@ export function Toaster() {
 /** Weiße Karte mit feinem Rand – das Grundelement im Filament-Stil. */
 export function Card({ className = "", children }: { className?: string; children: ReactNode }) {
   return <div className={`rounded-xl border border-line bg-surface shadow-sm ${className}`}>{children}</div>;
+}
+
+/** Segment-Schalter als Radiogruppe, z. B. Sportart oder Zielart. */
+export function Segments<T extends string>({ label, value, onChange, options, disabled = false, cols }: {
+  label: string; value: T; onChange: (v: T) => void; options: readonly (readonly [T, string])[]; disabled?: boolean; cols?: number;
+}) {
+  const id = useId();
+  return (
+    <div>
+      <span id={id} className="mb-1.5 block text-sm font-medium">{label}</span>
+      <div role="radiogroup" aria-labelledby={id} className="grid gap-0.5 rounded-lg bg-surface-2 p-0.5 text-sm font-medium"
+        style={{ gridTemplateColumns: `repeat(${cols ?? options.length}, minmax(0, 1fr))` }}>
+        {options.map(([k, l]) => (
+          <button key={k} type="button" role="radio" aria-checked={value === k} disabled={disabled && value !== k} onClick={() => onChange(k)}
+            className={`min-h-10 rounded-md px-1 leading-tight ${value === k ? "bg-surface shadow-sm" : "text-soft"} disabled:opacity-40`}>{l}</button>
+        ))}
+      </div>
+    </div>
+  );
 }

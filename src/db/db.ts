@@ -4,6 +4,17 @@ import type {
   Run, RunPlan, SetTemplate, Settings, WorkoutDraft, WorkoutSession,
 } from "./types";
 
+/** Neue Ausdauer-Felder (v3) mit Standardwerten; alte Läufe sind Sportart "Laufen". */
+export const RUN_FIELD_DEFAULTS = {
+  sport: "run", avgHr: null, swimStyle: null, poolLength: null, laps: null, hrZone: null, hrZoneMin: null, hrZoneMax: null,
+} satisfies Partial<Run>;
+export const RUN_PLAN_FIELD_DEFAULTS = {
+  sport: "run", swimStyle: null, hrZone: null, incrementType: null, incrementValue: null, targetCap: null, lastIncreaseOn: null, previousTarget: null,
+} satisfies Partial<RunPlan>;
+/** Ergänzt fehlende Felder, vorhandene bleiben. */
+export const normalizeRun = <T extends object>(r: T) => ({ ...RUN_FIELD_DEFAULTS, ...r }) as T & typeof RUN_FIELD_DEFAULTS;
+export const normalizeRunPlan = <T extends object>(p: T) => ({ ...RUN_PLAN_FIELD_DEFAULTS, ...p }) as T & typeof RUN_PLAN_FIELD_DEFAULTS;
+
 export const DEFAULT_SETTINGS: Settings = {
   key: "profile",
   heightCm: null,
@@ -23,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   name: null,
   birthDate: null,
   birthYear: null,
+  maxHr: null,
   setupSeen: false,
   weekCardHidden: false,
   tourSeen: false,
@@ -83,6 +95,10 @@ export class AppDB extends Dexie {
     super(name);
     this.version(1).stores(SCHEMA_V1);
     this.version(2).stores({ runPlans: "++id, order", planDays: "date" });
+    this.version(3).stores({}).upgrade(async (tx) => {
+      await tx.table("runs").toCollection().modify((r) => { Object.assign(r, normalizeRun(r)); });
+      await tx.table("runPlans").toCollection().modify((p) => { Object.assign(p, normalizeRunPlan(p)); });
+    });
     this.on("populate", async (tx) => {
       await tx.table("settings").add(DEFAULT_SETTINGS);
       await tx.table("exercises").bulkAdd(EXERCISE_LIBRARY.map(([name, muscleGroup]) => ({ name, muscleGroup, custom: false })));

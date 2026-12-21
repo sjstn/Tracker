@@ -6,6 +6,7 @@ import { addDays } from "../lib/days";
 import { fmt, localDay, parseDay } from "../lib/format";
 import { navigate } from "../lib/router";
 import { mondayOf, weekLabel, weekRange } from "../lib/weeks";
+import { fmtTotalTime } from "../lib/sports";
 import { Marker } from "./plan/Marker";
 import { Card } from "./ui";
 
@@ -120,7 +121,7 @@ const WeekPage = memo(function WeekPage({ monday, today, data }: { monday: strin
   const sessions = data.sessions.filter((s) => inWeek(localDay(s.performedAt)));
   const runs = data.runs.filter((r) => inWeek(r.date));
   const volume = days.reduce((t, d) => t + (data.volumeByDay.get(d) ?? 0), 0);
-  const km = runs.reduce((t, r) => t + r.km, 0);
+  const enduranceSec = runs.reduce((t, r) => t + r.seconds, 0);
 
   return (
     <>
@@ -149,7 +150,7 @@ const WeekPage = memo(function WeekPage({ monday, today, data }: { monday: strin
       <div className="mt-3 grid grid-cols-3 gap-2">
         <Stat value={String(sessions.length + runs.length)} label="Einheiten" />
         <Stat value={`${fmt(volume / 1000, 1)} t`} label="bewegt" />
-        <Stat value={`${fmt(km, 1)} km`} label="gelaufen" />
+        <Stat value={fmtTotalTime(enduranceSec)} label="Ausdauer" />
       </div>
     </>
   );

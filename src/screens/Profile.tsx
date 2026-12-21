@@ -7,6 +7,7 @@ import type { Settings } from "../db/types";
 import { Button, Card, Field, Header, Input, NumberInput, Section, Select, toast } from "../components/ui";
 import { LineChart } from "../components/LineChart";
 import { ageFromBirthDate, birthYearFromAge, currentAge } from "../lib/profile";
+import { effectiveMaxHr, NO_ZONES_HINT, zoneRanges } from "../lib/hrZones";
 import { navigate } from "../lib/router";
 import { ACCENTS, THEMES } from "../lib/appearance";
 import { fmt, isoDate, niceDate, num } from "../lib/format";
@@ -21,7 +22,8 @@ export function Profile() {
   useEffect(() => { navigator.storage?.persisted?.().then(setPersisted).catch(() => setPersisted(null)); }, []);
 
   if (!settings || !weights) return null;
-  const save = (patch: Partial<Settings>) => db.settings.put({ ...settings, ...patch });
+  // Immer auf dem frischen Stand speichern, sonst überschreibt ein schnelles zweites Feld das erste
+  const save = (patch: Partial<Settings>) => db.transaction("rw", db.settings, async () => { await db.settings.put({ ...(await getSettings()), ...patch }); });
   const latest = weights[weights.length - 1];
   const bmi = latest && settings.heightCm ? latest.weight / (settings.heightCm / 100) ** 2 : null;
 
@@ -59,6 +61,15 @@ export function Profile() {
               save({ birthDate: v, birthYear: Number(v.slice(0, 4)) });
             }} />
           </div>
+          <div className="flex items-center gap-2">
+            <span className="w-28 shrink-0 text-sm">Max-HF</span>
+            <BufferedNumber ariaLabel="Maximale Herzfrequenz" decimal={false} value={settings.maxHr} onCommit={(v) => {
+              if (v !== null && (v < 120 || v > 230)) { toast("Trag eine Max-HF zwischen 120 und 230 ein."); return; }
+              save({ maxHr: v });
+            }} />
+            <span className="text-sm text-soft">Schläge/min</span>
+          </div>
+          <HrZones maxHr={settings.maxHr} age={currentAge(settings)} />
         </Card>
       </Section>
 
@@ -225,5 +236,25 @@ function Backup({ persisted, onPersist }: { persisted: boolean | null; onPersist
       )}
       <Button variant="danger" className="mt-6 w-full" onClick={wipe}>Alle Daten löschen</Button>
     </Section>
+  );
+}
+
+/** Pulszonen aus der Max-HF, sonst aus dem Alter geschätzt. */
+function HrZones({ maxHr, age }: { maxHr: number | null; age: number | null }) {
+  const max = effectiveMaxHr(maxHr, age);
+  if (!max) return <p className="text-xs text-soft">{NO_ZONES_HINT}</p>;
+  return (
+    <div>
+      <p className="text-sm font-medium">Deine Pulszonen</p>
+      <ul className="mt-1.5 grid grid-cols-5 gap-1 text-center">
+        {zoneRanges(max.value).map((z) => (
+          <li key={z.zone} className={`rounded-md py-1.5 ${z.zone === 2 ? "bg-tint text-plate-ink" : "bg-surface-2"}`}>
+            <span className="block text-xs font-semibold">Zone {z.zone}</span>
+            <span className="block text-xs tnum">{z.min}–{z.max}</span>
+          </li>
+        ))}
+      </ul>
+      {max.estimated && <p className="mt-1.5 text-xs text-soft">Geschätzt aus deinem Alter (220 − Alter). Trag deine Max-HF aus Garmin Connect ein, dann passen die Zonen zur Uhr.</p>}
+    </div>
   );
 }

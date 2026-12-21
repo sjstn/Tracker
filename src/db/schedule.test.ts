@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import Dexie from "dexie";
 import { describe, expect, it } from "vitest";
-import { AppDB, DEFAULT_SETTINGS, SCHEMA_V1, getSettings } from "./db";
+import { AppDB, DEFAULT_SETTINGS, RUN_FIELD_DEFAULTS, RUN_PLAN_FIELD_DEFAULTS, SCHEMA_V1, getSettings } from "./db";
 import { deleteRoutine, deleteRun, deleteSession, exportBackup, finishWorkout, importBackup, saveRun, startWorkout } from "./repo";
 import { isoDate } from "../lib/format";
 import { addDays } from "../lib/days";
@@ -20,8 +20,9 @@ describe("Datenbank Version 2", () => {
 
     const db = new AppDB(name);
     await db.open();
-    expect(db.verno).toBe(2);
+    expect(db.verno).toBe(3);
     expect(await db.runs.count()).toBe(1);
+    expect((await db.runs.toArray())[0].sport).toBe("run");
     expect(await db.planDays.count()).toBe(0);
     expect(await db.runPlans.count()).toBe(0);
     const s = await getSettings(db);
@@ -32,7 +33,7 @@ describe("Datenbank Version 2", () => {
   it("sichert Laufarten und Plan-Tage mit und spielt alte Sicherungen weiter ein", async () => {
     const db = new AppDB("backup-" + Math.random());
     await db.open();
-    await db.runPlans.add({ name: "Longrun", targetKind: "distance", targetValue: 15, paceMin: 375, paceMax: 405, order: 0 });
+    await db.runPlans.add({ ...RUN_PLAN_FIELD_DEFAULTS, name: "Longrun", targetKind: "distance", targetValue: 15, paceMin: 375, paceMax: 405, order: 0 });
     await db.planDays.add({ date: "2026-10-06", seq: 1, items: [] });
     const json = await exportBackup(db);
     await db.runPlans.clear();
@@ -52,7 +53,7 @@ describe("Datenbank Version 2", () => {
 async function freshDb() { const d = new AppDB("plan-" + Math.random()); await d.open(); return d; }
 async function withWeek(db: AppDB) {
   const push = (await db.routines.add({ name: "Push", order: 0 })) as number;
-  const z2 = (await db.runPlans.add({ name: "Zone 2", targetKind: "duration", targetValue: 2700, paceMin: null, paceMax: null, order: 0 })) as number;
+  const z2 = (await db.runPlans.add({ ...RUN_PLAN_FIELD_DEFAULTS, name: "Zone 2", targetKind: "duration", targetValue: 2700, paceMin: null, paceMax: null, order: 0 })) as number;
   const day: TrainingRef[] = [{ kind: "routine", id: push }, { kind: "runPlan", id: z2 }];
   await saveWeekSetup({ weekTemplate: [day, day, day, day, day, day, day] }, isoDate(), db);
   return { push, z2 };
@@ -172,7 +173,7 @@ describe("Termine erledigen", () => {
     const db = await freshDb();
     const { z2 } = await withWeek(db);
     const itemId = (await db.planDays.get(isoDate()))!.items[1].id;
-    const runId = await saveRun({ date: isoDate(), km: 7, seconds: 2820, note: null, planItemId: itemId, runPlanId: z2 }, undefined, db);
+    const runId = await saveRun({ ...RUN_FIELD_DEFAULTS, date: isoDate(), km: 7, seconds: 2820, note: null, planItemId: itemId, runPlanId: z2 }, undefined, db);
     expect((await findItem(itemId, db))!.item.status).toBe("done");
     await deleteRun(runId, db);
     expect((await findItem(itemId, db))!.item.status).toBe("planned");

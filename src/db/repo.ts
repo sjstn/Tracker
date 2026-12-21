@@ -1,7 +1,10 @@
-import { db, getSettings, type AppDB } from "./db";
+import { db, getSettings, normalizeRun, normalizeRunPlan, type AppDB } from "./db";
 import type { DraftExercise, DraftSet, LoggedSet, RoutineExercise, Run, SetTemplate, WorkoutDraft } from "./types";
 import { openItemToday, removeRefEverywhere, setItemStatus } from "./schedule";
 import { isoDate, parseDay } from "../lib/format";
+import { nextTarget } from "../lib/endurance";
+import { effectiveMaxHr, zoneCheck, zoneRange } from "../lib/hrZones";
+import { currentAge } from "../lib/profile";
 import { progressionDefaults, resolveProgression, suggestWorkingSet, warmupWeight } from "../lib/progression";
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()));
@@ -167,21 +170,49 @@ export async function exerciseInUse(id: number, database: AppDB = db): Promise<b
 }
 
 /** Lauf speichern; mit Termin wird dieser erledigt. Gibt die Lauf-ID zurück. */
-export async function saveRun(run: Omit<Run, "id">, id?: number, database: AppDB = db): Promise<number> {
-  return database.transaction("rw", [database.runs, database.planDays], async () => {
+type RunInput = Omit<Run, "id" | "hrZone" | "hrZoneMin" | "hrZoneMax"> & Partial<Pick<Run, "hrZone" | "hrZoneMin" | "hrZoneMax">>;
+
+/**
+ * Speichert eine Ausdauer-Einheit. Neu: Zonen-Grenzen der Art festhalten und die Art ggf. steigern.
+ * Bearbeiten: gespeicherte Grenzen bleiben, keine Steigerung, damit nichts doppelt zählt.
+ */
+export async function saveRun(input: RunInput, id?: number, database: AppDB = db): Promise<number> {
+  return database.transaction("rw", [database.runs, database.runPlans, database.planDays, database.settings], async () => {
+    const run = normalizeRun(input);
     let runId = id;
-    if (id) await database.runs.update(id, run);
-    else runId = (await database.runs.add(run)) as number;
+    if (id) {
+      const old = await database.runs.get(id);
+      const { hrZone = null, hrZoneMin = null, hrZoneMax = null } = old ?? {};
+      await database.runs.update(id, { ...run, hrZone, hrZoneMin, hrZoneMax });
+    } else {
+      const plan = run.runPlanId ? await database.runPlans.get(run.runPlanId) : undefined;
+      const settings = await getSettings(database);
+      const max = effectiveMaxHr(settings.maxHr, currentAge(settings));
+      const range = plan?.hrZone && max ? zoneRange(max.value, plan.hrZone) : null;
+      const saved: Omit<Run, "id"> = { ...run, hrZone: range?.zone ?? null, hrZoneMin: range?.min ?? null, hrZoneMax: range?.max ?? null };
+      runId = (await database.runs.add(saved)) as number;
+      if (plan) {
+        const zone = range && run.avgHr !== null ? zoneCheck(run.avgHr, range.min, range.max) : null;
+        const next = nextTarget(plan, saved, zone);
+        if (next) await database.runPlans.update(plan.id!, next);
+      }
+    }
     if (run.planItemId) await setItemStatus(run.planItemId, "done", database);
     return runId!;
   });
 }
 
 export async function deleteRun(id: number, database: AppDB = db) {
-  await database.transaction("rw", [database.runs, database.planDays], async () => {
-    const planItemId = (await database.runs.get(id))?.planItemId;
+  await database.transaction("rw", [database.runs, database.runPlans, database.planDays], async () => {
+    const run = await database.runs.get(id);
     await database.runs.delete(id);
-    if (planItemId) await setItemStatus(planItemId, "planned", database);
+    if (run?.planItemId) await setItemStatus(run.planItemId, "planned", database);
+    // Hat genau diese Einheit das Ziel gesteigert, die Steigerung zurücknehmen (z. B. nach einem Tippfehler)
+    const plan = run?.runPlanId ? await database.runPlans.get(run.runPlanId) : undefined;
+    if (plan && plan.previousTarget != null && plan.lastIncreaseOn === run!.date) {
+      const sameDay = await database.runs.filter((r) => r.runPlanId === plan.id && r.date === run!.date).count();
+      if (!sameDay) await database.runPlans.update(plan.id!, { targetValue: plan.previousTarget, lastIncreaseOn: null, previousTarget: null });
+    }
   });
 }
 
@@ -200,7 +231,10 @@ export async function importBackup(text: string, database: AppDB = db) {
   await database.transaction("rw", BACKUP_TABLES.map((t) => database.table(t)), async () => {
     for (const t of BACKUP_TABLES) {
       await database.table(t).clear();
-      if (Array.isArray(parsed.data[t])) await database.table(t).bulkAdd(parsed.data[t]);
+      if (!Array.isArray(parsed.data[t])) continue;
+      // Sicherungen von vor den Sportarten: fehlende Ausdauer-Felder ergänzen
+      const rows = t === "runs" ? parsed.data[t].map(normalizeRun) : t === "runPlans" ? parsed.data[t].map(normalizeRunPlan) : parsed.data[t];
+      await database.table(t).bulkAdd(rows);
     }
   });
 }

@@ -1,3 +1,5 @@
+import { blankRunPlanForm } from "./runTarget";
+import { RUN_PLAN_FIELD_DEFAULTS } from "../db/db";
 import { describe, expect, it } from "vitest";
 import {
   defaultRunForm, missingNames, nameKey, PRESETS, RUN_DEFAULTS, runPlanNames, toTemplate, weekFromTemplate, type DraftRef,
@@ -48,9 +50,9 @@ describe("Namensabgleich", () => {
 
 describe("defaultRunForm", () => {
   it("nimmt bestehende Laufart, sonst Standardziel, sonst 45 min", () => {
-    expect(defaultRunForm("Longrun")).toEqual({ name: "Longrun", targetKind: "distance", target: "15", paceFrom: "6:15", paceTo: "6:45" });
-    expect(defaultRunForm("Bergläufe")).toEqual({ name: "Bergläufe", targetKind: "duration", target: "45", paceFrom: "", paceTo: "" });
-    expect(defaultRunForm("Zone 2", { id: 3, name: "Zone 2", targetKind: "duration", targetValue: 3600, paceMin: null, paceMax: null, order: 0 }))
+    expect(defaultRunForm("Longrun")).toEqual({ ...blankRunPlanForm("Longrun"), targetKind: "distance", target: "15", paceFrom: "6:15", paceTo: "6:45" });
+    expect(defaultRunForm("Bergläufe")).toEqual(blankRunPlanForm("Bergläufe"));
+    expect(defaultRunForm("Zone 2", { ...RUN_PLAN_FIELD_DEFAULTS, id: 3, name: "Zone 2", targetKind: "duration", targetValue: 3600, paceMin: null, paceMax: null, order: 0 }))
       .toMatchObject({ target: "60", paceFrom: "" });
   });
 });
