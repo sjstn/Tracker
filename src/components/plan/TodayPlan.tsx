@@ -3,9 +3,12 @@ import { useState, type ReactNode } from "react";
 import { db } from "../../db/db";
 import { startWorkout } from "../../db/repo";
 import { planCtx } from "../../db/schedule";
-import type { PlanDay, PlanItem, TrainingRef } from "../../db/types";
+import type { PlanDay, PlanItem, RunPlan, TrainingRef } from "../../db/types";
 import { addDays } from "../../lib/days";
-import { niceDate } from "../../lib/format";
+import { isoDate, niceDate } from "../../lib/format";
+import { describeGuidance, guidance, lastComparable } from "../../lib/endurance";
+import { sportLabel } from "../../lib/sports";
+import { useMaxHr } from "../useMaxHr";
 import { navigate } from "../../lib/router";
 import { describeTarget } from "../../lib/runTarget";
 import { HORIZON_DAYS, openItems, overdue, postponeFrom, pullForward, refKey, replaceToday, sameRef, skipDay, swapDays } from "../../lib/schedule";
@@ -70,6 +73,22 @@ function emptyText(day?: PlanDay) {
   return "Heute ist Ruhetag. Erhol dich gut.";
 }
 
+/** Sportart, Ziel mit Zone und die Orientierung aus dem letzten Mal mit Puls. */
+function RunPlanHint({ plan }: { plan: RunPlan }) {
+  const maxHr = useMaxHr();
+  const lastWithHr = useLiveQuery(async () => {
+    const runs = await db.runs.filter((r) => r.runPlanId === plan.id && r.avgHr !== null).toArray();
+    return lastComparable(runs, { date: isoDate(), sport: plan.sport, runPlanId: plan.id!, swimStyle: plan.sport === "swim" ? plan.swimStyle : null });
+  }, [plan]);
+  const g = lastWithHr ? guidance(plan, lastWithHr) : null;
+  return (
+    <>
+      <p className="mt-1 text-sm text-soft">{sportLabel(plan.sport)} · {describeTarget(plan, maxHr)}</p>
+      {g && lastWithHr && <p className="mt-1 text-sm text-soft">{describeGuidance(plan.sport, g, lastWithHr)}</p>}
+    </>
+  );
+}
+
 function TodayCard({ item, names }: { item: PlanItem; names: PlanNames }) {
   const name = itemName(names, item);
   if (item.ref.kind === "runPlan") {
@@ -77,7 +96,7 @@ function TodayCard({ item, names }: { item: PlanItem; names: PlanNames }) {
     return (
       <Card className="p-4">
         <div className="flex items-center gap-2"><Marker kind="runPlan" status="planned" /><span className="font-semibold">{name}</span></div>
-        {plan && <p className="mt-1 text-sm text-soft">{describeTarget(plan)}</p>}
+        {plan && <RunPlanHint plan={plan} />}
         <Button variant="plate" className="mt-3 w-full" onClick={() => navigate(`run?item=${item.id}`)}>Ergebnis eintragen</Button>
       </Card>
     );
@@ -211,7 +230,7 @@ function OtherSheet({ open, onClose, today, days, names }: SheetProps) {
           {refs.map((ref) => row(refKey(ref), !!pickedRef && sameRef(pickedRef, ref), () => setPick({ ref }), <Marker kind={ref.kind} status="planned" />,
             <span className="font-medium">{names.name(ref)}</span>))}
         </ul>
-      ) : <Empty>Noch keine Laufarten oder Kraftpläne angelegt.</Empty>}
+      ) : <Empty>Noch keine Ausdauer-Arten oder Kraftpläne angelegt.</Empty>}
       {replacing && (
         <>
           <p className="mt-3 mb-1.5 text-sm text-soft">Und {plannedNames}?</p>
@@ -239,7 +258,7 @@ function OtherSheet({ open, onClose, today, days, names }: SheetProps) {
       {!pickedRef && go}
       <div className="mt-3 grid grid-cols-2 gap-2">
         <Button onClick={free}>Freies Training</Button>
-        <Button onClick={() => { close(); navigate("run"); }}>Lauf ohne Plan</Button>
+        <Button onClick={() => { close(); navigate("run"); }}>Ausdauer ohne Plan</Button>
       </div>
     </Sheet>
   );

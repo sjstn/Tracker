@@ -3,8 +3,10 @@ import type { ReactNode } from "react";
 import { db } from "../db/db";
 import { deleteSession } from "../db/repo";
 import { Button, Card, Empty, Header, toast } from "../components/ui";
-import { clock, fmt, isoDate, localDay, monthLabel, niceDate, pace } from "../lib/format";
+import { clock, fmt, isoDate, localDay, monthLabel, niceDate } from "../lib/format";
 import { navigate } from "../lib/router";
+import { zoneCheck } from "../lib/hrZones";
+import { fmtDistance, sportLabel, swimStyleLabel, tempo } from "../lib/sports";
 
 type Item =
   | { kind: "gym"; id: number; day: string; ts: string; title: string; meta: string; detail: string; pr: boolean }
@@ -39,10 +41,19 @@ async function loadItems(limit?: number): Promise<Item[]> {
         detail: exIds.map((id) => names.get(id) ?? "Übung").join(", "), pr: prSessions.has(s.id!),
       };
     }),
-    ...runs.map((r): Item => ({
-      kind: "run", id: r.id!, day: r.date, ts: r.date + "T12:00:00", title: `Lauf, ${fmt(r.km, 2)} km`,
-      meta: `${niceDate(r.date)}, ${clock(r.seconds)}, ${pace(r.seconds, r.km)} min/km`, detail: r.note ?? "",
-    })),
+    ...runs.map((r): Item => {
+      const t = tempo(r.sport, r.km, r.seconds);
+      const style = r.sport === "swim" && r.swimStyle ? ` (${swimStyleLabel(r.swimStyle)})` : "";
+      let hr = r.avgHr !== null ? ` · Ø ${r.avgHr}` : "";
+      if (r.avgHr !== null && r.hrZone && r.hrZoneMin !== null && r.hrZoneMax !== null) {
+        const z = zoneCheck(r.avgHr, r.hrZoneMin, r.hrZoneMax);
+        hr += z === "in" ? ` · Zone ${r.hrZone} ✓` : z === "high" ? " · zu hoch" : " · unter der Zone";
+      }
+      return {
+        kind: "run", id: r.id!, day: r.date, ts: r.date + "T12:00:00", title: `${sportLabel(r.sport)}${style}, ${fmtDistance(r.sport, r.km)}`,
+        meta: `${niceDate(r.date)}, ${clock(r.seconds)}${t ? `, ${t.value} ${t.unit}` : ""}${hr}`, detail: r.note ?? "",
+      };
+    }),
     ...planDays.filter((d) => d.date <= isoDate()).flatMap((d) => d.items.filter((i) => i.status === "skipped").map((i): Item => ({
       kind: "skipped", id: i.id, day: d.date, ts: d.date + "T00:00:00", title: i.label, meta: `${niceDate(d.date)}, ausgelassen`, detail: "",
     }))),

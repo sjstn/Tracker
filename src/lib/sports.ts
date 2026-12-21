@@ -43,3 +43,9 @@ export function roundDistanceKm(sport: Sport, km: number): number {
   const step = sport === "swim" ? 0.025 : 0.1;
   return Math.round(Math.round(km / step) * step * 1000) / 1000;
 }
+
+/** Summe der Ausdauer-Zeit: unter einer Stunde "45 min", sonst "2:15 h". */
+export function fmtTotalTime(seconds: number): string {
+  const min = Math.round(seconds / 60);
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")} h`;
+}

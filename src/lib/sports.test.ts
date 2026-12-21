@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fmtDistance, kmFromLaps, roundDistanceKm, sportLabel, SPORTS, swimStyleLabel, tempo } from "./sports";
+import { fmtDistance, fmtTotalTime, kmFromLaps, roundDistanceKm, sportLabel, SPORTS, swimStyleLabel, tempo } from "./sports";
 
 describe("Sportarten", () => {
   it("Reihenfolge und Namen", () => {
@@ -22,5 +22,11 @@ describe("Sportarten", () => {
     expect(roundDistanceKm("swim", 1.0123)).toBe(1);
     expect(roundDistanceKm("swim", 1.0130)).toBe(1.025);
     expect(roundDistanceKm("run", 5.356)).toBe(5.4);
+  });
+  it("Wochenzeit kurz", () => {
+    expect(fmtTotalTime(0)).toBe("0 min");
+    expect(fmtTotalTime(2700)).toBe("45 min");
+    expect(fmtTotalTime(8100)).toBe("2:15 h");
+    expect(fmtTotalTime(3629)).toBe("1:00 h");
   });
 });
