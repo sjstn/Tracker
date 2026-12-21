@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AppDB, EXERCISE_LIBRARY } from "./db";
-import { deleteRoutine, exportBackup, finishWorkout, importBackup, lastWorkingSet, startWorkout } from "./repo";
+import { deleteRoutine, exportBackup, finishWorkout, importBackup, lastSessionSets, lastWorkingSet, startWorkout } from "./repo";
 
 let db: AppDB;
 beforeEach(async () => { db = new AppDB("test-" + Math.random()); await db.open(); });
@@ -52,6 +52,21 @@ describe("Datenbank", () => {
     await deleteRoutine(r1, db);
     expect((await lastWorkingSet(squat.id!, 2, db))?.weight).toBe(100);
     expect((await db.sessions.toArray())[0].routineId).toBeNull();
+  });
+
+  it("zeigt das letzte Training einer Übung Satz für Satz, mit Aufwärmsatz", async () => {
+    const ex = 7;
+    const set = (sid: number, at: string, slot: number, weight: number, reps: number, isWarmup = false) =>
+      ({ loggedExerciseId: sid, workoutSessionId: sid, exerciseId: ex, performedAt: at, slotNumber: slot, weight, reps, isWarmup, completed: true });
+    await db.loggedSets.bulkAdd([
+      set(1, "2026-12-01T10:00:00.000Z", 1, 40, 5, true), set(1, "2026-12-01T10:00:00.000Z", 2, 80, 8),
+      set(2, "2026-12-08T10:00:00.000Z", 3, 85, 6), set(2, "2026-12-08T10:00:00.000Z", 1, 42.5, 5, true), set(2, "2026-12-08T10:00:00.000Z", 2, 85, 7),
+      { ...set(3, "2026-12-09T10:00:00.000Z", 2, 60, 10), exerciseId: 8 },
+    ]);
+    const last = await lastSessionSets(ex, db);
+    expect(last?.performedAt).toBe("2026-12-08T10:00:00.000Z");
+    expect(last?.sets.map((s) => [s.slotNumber, s.weight, s.reps, s.isWarmup])).toEqual([[1, 42.5, 5, true], [2, 85, 7, false], [3, 85, 6, false]]);
+    expect(await lastSessionSets(99, db)).toBeNull();
   });
 
   it("speichert nur abgehakte Sätze und verwirft leere Trainings", async () => {

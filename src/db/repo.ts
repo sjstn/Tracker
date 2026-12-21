@@ -14,6 +14,17 @@ export async function lastWorkingSet(exerciseId: number, slotNumber: number, dat
     .sort((a, b) => b.performedAt.localeCompare(a.performedAt))[0];
 }
 
+/** Alle Sätze (mit Aufwärmsätzen) aus dem letzten Training, in dem die Übung vorkam. */
+export async function lastSessionSets(exerciseId: number, database: AppDB = db): Promise<{ performedAt: string; sets: LoggedSet[] } | null> {
+  const sets = await database.loggedSets.where("exerciseId").equals(exerciseId).toArray();
+  const latest = sets.reduce<LoggedSet | null>((a, s) => (!a || s.performedAt > a.performedAt ? s : a), null);
+  if (!latest) return null;
+  return {
+    performedAt: latest.performedAt,
+    sets: sets.filter((s) => s.workoutSessionId === latest.workoutSessionId).sort((a, b) => a.slotNumber - b.slotNumber),
+  };
+}
+
 /** Baut die Sätze einer Übung samt Vorschlägen aus der Historie. */
 export async function buildDraftExercise(
   exerciseId: number,

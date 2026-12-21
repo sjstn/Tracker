@@ -88,5 +88,7 @@ input, select, textarea { font-size: 16px; }
 .tnum { font-variant-numeric: tabular-nums; }
 /* Griffe zum Ziehen: iOS soll beim Halten keinen Text markieren oder das Kopieren-Menü zeigen */
 .no-callout { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 .pb-safe { padding-bottom: var(--safe-bottom); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
