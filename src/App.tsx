@@ -11,6 +11,7 @@ import { History, SessionDetail } from "./screens/History";
 import { Routines, RoutineEdit } from "./screens/Routines";
 import { Exercises, ExerciseDetail } from "./screens/Exercises";
 import { EnduranceDetail, EnduranceOverview } from "./screens/Endurance";
+import { Trainings } from "./screens/Trainings";
 import { Workout } from "./screens/Workout";
 import { RunForm } from "./screens/RunForm";
 import { RunPlanEdit } from "./screens/RunPlanEdit";
@@ -24,7 +25,7 @@ const TABS = [
   ["home", "Start"], ["routines", "Pläne"], ["history", "Fortschritt"], ["profile", "Ich"],
 ] as const;
 // Welcher Tab bei Unterseiten hervorgehoben wird
-const PARENT: Record<string, string> = { routine: "routines", exercises: "history", exercise: "history", endurance: "history", session: "history", run: "home", runplan: "routines", week: "home" };
+const PARENT: Record<string, string> = { trainings: "routines", routine: "routines", exercises: "history", exercise: "history", endurance: "history", session: "history", run: "home", runplan: "routines", week: "home" };
 
 export function App() {
   const { name, params } = useRoute();
@@ -51,6 +52,7 @@ export function App() {
   switch (name) {
     case "workout": screen = <Workout />; break;
     case "routines": screen = <Routines />; break;
+    case "trainings": screen = <Trainings />; break;
     case "routine": screen = <RoutineEdit id={id!} key={id} />; break;
     case "runplan": screen = <RunPlanEdit id={id!} key={id} />; break;
     case "exercises": screen = <Exercises />; break;
@@ -58,7 +60,7 @@ export function App() {
     case "history": screen = <History filter={params.filter} />; break;
     case "endurance": screen = id ? <EnduranceDetail id={id} key={id} /> : <EnduranceOverview />; break;
     case "session": screen = <SessionDetail id={id!} key={id} />; break;
-    case "run": screen = <RunForm id={id} itemId={params.item} key={id ?? params.item ?? "new"} />; break;
+    case "run": screen = <RunForm id={id} itemId={params.item} planId={Number(params.plan) || undefined} key={id ?? params.item ?? params.plan ?? "new"} />; break;
     case "profile": screen = <Profile />; break;
     case "week": screen = <Week />; break;
     case "setup": screen = <Setup startAt={params.step} key={params.step ?? "all"} />; break;

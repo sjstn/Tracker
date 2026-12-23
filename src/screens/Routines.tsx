@@ -2,116 +2,40 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
-import { db, getSettings, RUN_PLAN_FIELD_DEFAULTS } from "../db/db";
+import { db, getSettings } from "../db/db";
 import { deleteRoutine, startWorkout } from "../db/repo";
 import { refInUse } from "../db/schedule";
-import type { RoutineExercise, SetTemplate, Settings, Sport } from "../db/types";
+import type { RoutineExercise, SetTemplate, Settings } from "../db/types";
 import { ExercisePicker } from "../components/ExercisePicker";
 import { WeekTemplateEditor } from "../components/plan/WeekTemplateEditor";
-import { Marker } from "../components/plan/Marker";
-import { Button, Card, Empty, Header, Input, NumberInput, Section, Segments, Select, toast } from "../components/ui";
-import { useMaxHr } from "../components/useMaxHr";
-import { sportLabel, SPORTS } from "../lib/sports";
-import { describeTarget } from "../lib/runTarget";
+import { Button, Empty, Header, Input, NumberInput, PageTabs, Select, toast } from "../components/ui";
 import { fmtInput, num } from "../lib/format";
 import { back, navigate } from "../lib/router";
+import { PLAN_TABS } from "./Trainings";
 
+/** Musterwoche: welcher Tag, welches Training. */
 export function Routines() {
-  const routines = useLiveQuery(() => db.routines.orderBy("order").toArray(), []);
-  const counts = useLiveQuery(async () => {
-    const res = await db.routineExercises.toArray();
-    const m = new Map<number, number>();
-    res.forEach((r) => m.set(r.routineId, (m.get(r.routineId) ?? 0) + 1));
-    return m;
-  }, []);
-  const runPlans = useLiveQuery(() => db.runPlans.orderBy("order").toArray(), []);
-  const [name, setName] = useState("");
-  const [runName, setRunName] = useState("");
-  const [runSport, setRunSport] = useState<Sport>("run");
-  const maxHr = useMaxHr();
-  if (!routines || !runPlans) return null;
-
-  const create = async () => {
-    const n = name.trim();
-    if (!n) { toast("Gib dem Plan einen Namen, z. B. Push oder Ganzkörper A."); return; }
-    const id = await db.routines.add({ name: n, order: routines.length });
-    setName("");
-    navigate(`routine/${id}`);
-  };
-  const createRunPlan = async () => {
-    const n = runName.trim();
-    if (!n) { toast("Gib der Art einen Namen, z. B. Rad Zone 2."); return; }
-    const id = await db.runPlans.add({ ...RUN_PLAN_FIELD_DEFAULTS, sport: runSport, name: n, targetKind: "duration", targetValue: 45 * 60, paceMin: null, paceMax: null, order: runPlans.length });
-    setRunName("");
-    navigate(`runplan/${id}`);
-  };
-  const move = async (i: number, dir: -1 | 1) => {
-    const j = i + dir;
-    if (j < 0 || j >= routines.length) return;
-    await db.transaction("rw", db.routines, async () => {
-      await db.routines.update(routines[i].id!, { order: j });
-      await db.routines.update(routines[j].id!, { order: i });
-    });
-  };
-
+  const data = useLiveQuery(async () => ({
+    trainings: (await db.routines.count()) + (await db.runPlans.count()),
+    active: (await getSettings()).weekTemplate.some((d) => d.length > 0),
+  }), []);
+  if (!data) return null;
   return (
     <div>
       <Header title="Pläne" />
-      <p className="mb-2 text-sm text-soft">Leg fest, an welchem Tag welches Training dran ist. Die App schlägt dir jeden Tag das passende vor und hilft beim Verschieben.</p>
-      <WeekTemplateEditor />
-      <Section title="Krafttraining">
-        {!routines.length && <Empty>Noch kein Plan. Leg unten deinen ersten an.</Empty>}
-        <ul className="grid gap-2">
-          {routines.map((r, i) => (
-            <li key={r.id} className="flex items-center gap-2 rounded-xl border border-line bg-surface p-2 pl-4 shadow-sm">
-              <button type="button" className="flex-1 py-2 text-left" onClick={() => navigate(`routine/${r.id}`)}>
-                <span className="block font-semibold">{r.name}</span>
-                <span className="text-sm text-soft">{counts?.get(r.id!) ?? 0} Übungen</span>
-              </button>
-              <div className="flex flex-col">
-                <button type="button" aria-label={`${r.name} nach oben`} disabled={i === 0} onClick={() => move(i, -1)} className="h-8 w-10 text-soft disabled:opacity-25">▲</button>
-                <button type="button" aria-label={`${r.name} nach unten`} disabled={i === routines.length - 1} onClick={() => move(i, 1)} className="h-8 w-10 text-soft disabled:opacity-25">▼</button>
-              </div>
-              <Button variant="plate" className="px-3" onClick={async () => {
-                if (await db.drafts.get("current")) { toast("Es läuft schon ein Training."); navigate("workout"); return; }
-                await startWorkout(r.id!); navigate("workout");
-              }}>Start</Button>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-6 flex gap-2">
-          <Input placeholder="Neuer Plan, z. B. Push" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} aria-label="Name des neuen Plans" />
-          <Button variant="primary" onClick={create}>Anlegen</Button>
-        </div>
-      </Section>
-      <Section title="Ausdauer">
-        {!runPlans.length && <Empty>Noch keine Ausdauer-Art. Leg unten z. B. „Zone 2“, „Longrun“ oder „Rad Zone 2“ an.</Empty>}
-        {runPlans.length > 0 && (
-          <Card>
-            <ul className="divide-y divide-line">
-              {runPlans.map((p) => (
-                <li key={p.id}>
-                  <button type="button" onClick={() => navigate(`runplan/${p.id}`)} className="flex min-h-13 w-full items-center gap-3 px-4 py-2 text-left">
-                    <Marker kind="runPlan" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium">{p.name} <span className="font-normal text-soft">· {sportLabel(p.sport)}</span></span>
-                      <span className="block text-xs text-soft">{describeTarget(p, maxHr)}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
-        <div className="mt-3">
-          <Segments label="Sportart der neuen Art" value={runSport} onChange={setRunSport} cols={2}
-            options={SPORTS.map((s) => [s.id, s.label] as const)} />
-        </div>
-        <div className="mt-2 flex gap-2">
-          <Input placeholder="Neue Ausdauer-Art, z. B. Rad Zone 2" value={runName} onChange={(e) => setRunName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && createRunPlan()} aria-label="Name der neuen Ausdauer-Art" />
-          <Button variant="primary" onClick={createRunPlan}>Anlegen</Button>
-        </div>
-      </Section>
+      <PageTabs label="Pläne" tabs={PLAN_TABS} active="routines" />
+      {data.trainings ? (
+        <>
+          <p className="text-sm text-soft">So sieht jede Woche aus. Die App schlägt dir danach das Training des Tages vor.</p>
+          <WeekTemplateEditor />
+          {data.active && <Button className="mt-4 w-full" onClick={() => navigate("week")}>Nur diese oder nächste Woche ändern</Button>}
+        </>
+      ) : (
+        <>
+          <Empty>Leg zuerst ein Training an, z. B. „Push“ oder „Zone 2“. Danach verteilst du es hier auf die Woche.</Empty>
+          <Button variant="plate" className="mt-3 w-full" onClick={() => navigate("trainings")}>Zu den Trainings</Button>
+        </>
+      )}
     </div>
   );
 }
@@ -170,13 +94,13 @@ export function RoutineEdit({ id }: { id: number }) {
       : `Plan „${routine.name}“ löschen? Deine bisherigen Trainings und Gewichtsvorschläge bleiben erhalten.`)) return;
     await deleteRoutine(id);
     toast("Plan gelöscht");
-    navigate("routines", true);
+    navigate("trainings", true);
   };
 
   return (
     <div>
       <Header title={routine.name} onBack
-        action={<button type="button" onClick={() => back("routines")} className="min-h-11 px-2 text-sm font-semibold text-plate-ink">Fertig</button>} />
+        action={<button type="button" onClick={() => back("trainings")} className="min-h-11 px-2 text-sm font-semibold text-plate-ink">Fertig</button>} />
       <BufferedText label="Name" value={routine.name} onCommit={(v) => v.trim() && db.routines.update(id, { name: v.trim() })} />
 
       {items.length > 1 && <p className="mt-4 text-xs text-soft">Zum Umsortieren eine Übung am Griff ⠿ ziehen.</p>}

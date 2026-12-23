@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { clearRunDraft, loadRunDraft, saveRunDraft, type RunDraft } from "./runDraft";
+import { clearRunDraft, loadRunDraft, runDraftKey, saveRunDraft, type RunDraft } from "./runDraft";
 
 const mem = () => {
   const m = new Map<string, string>();
@@ -24,6 +24,16 @@ describe("Zwischenstand", () => {
     expect(loadRunDraft(undefined, "2026-12-24", store)).toEqual(draft);
     expect(loadRunDraft(undefined, "2026-12-25", store)).toBeNull();
     expect(loadRunDraft("a", "2026-12-25", store)).toEqual(draft);
+  });
+  it("je Ausdauer-Art getrennt, ohne Termin nur bis zum nächsten Tag", () => {
+    const key = runDraftKey(undefined, 5);
+    expect(key).not.toBe(runDraftKey(undefined, 6));
+    expect(runDraftKey("a", 5)).toBe("a");
+    expect(runDraftKey(undefined, undefined)).toBeUndefined();
+    saveRunDraft(key, draft, "2026-12-23", store);
+    expect(loadRunDraft(undefined, "2026-12-23", store)).toBeNull();
+    expect(loadRunDraft(key, "2026-12-24", store)).toEqual(draft);
+    expect(loadRunDraft(key, "2026-12-25", store)).toBeNull();
   });
   it("nach zwei Wochen aufgeräumt", () => {
     saveRunDraft("a", draft, "2026-12-01", store);

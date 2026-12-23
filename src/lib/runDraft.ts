@@ -34,10 +34,14 @@ function write(saved: Saved, store: Store | null) {
   try { store?.setItem(KEY, JSON.stringify(saved)); } catch { /* voller oder gesperrter Speicher: dann ohne Zwischenstand */ }
 }
 
+const PLAN = "art-";
+/** Schlüssel eines Zwischenstands: Termin, sonst Ausdauer-Art, sonst frei. */
+export const runDraftKey = (itemId?: string, planId?: number) => itemId ?? (planId ? `${PLAN}${planId}` : undefined);
+
 export function loadRunDraft(itemId: string | undefined, today: string, store = browserStore()): RunDraft | null {
   const s = read(store)[itemId ?? FREE];
   if (!s) return null;
-  return daysBetween(s.day, today) <= (itemId ? KEEP_DAYS : 1) ? s.draft : null;
+  return daysBetween(s.day, today) <= (itemId && !itemId.startsWith(PLAN) ? KEEP_DAYS : 1) ? s.draft : null;
 }
 
 export function saveRunDraft(itemId: string | undefined, draft: RunDraft, today: string, store = browserStore()) {

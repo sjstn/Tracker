@@ -80,7 +80,7 @@ export function WeekTemplateEditor() {
                   </li>
                 ))}
               </ul>
-            ) : <p className="text-sm text-soft">Noch nichts angelegt. Leg es unten auf der Seite „Pläne“ an.</p>}
+            ) : <p className="text-sm text-soft">Noch nichts angelegt. Leg es unter „Pläne“ → „Trainings“ an.</p>}
           </div>
         ))}
       </Sheet>
