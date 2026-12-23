@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nearestIndex, valueScale } from "./chart";
+import { nearestPoint, valueScale } from "./chart";
 
 describe("valueScale", () => {
   it("größter Wert oben (0), kleinster unten (1)", () => {
@@ -21,9 +21,15 @@ describe("valueScale", () => {
   });
 });
 
-describe("nearestIndex", () => {
+describe("nearestPoint", () => {
   it("nächster Punkt zur Fingerposition", () => {
-    expect(nearestIndex([0, 50, 100], 70)).toBe(1);
-    expect(nearestIndex([0, 50, 100], 999)).toBe(2);
+    const pts = [{ x: 0, y: 0 }, { x: 50, y: 90 }, { x: 100, y: 0 }];
+    expect(nearestPoint(pts, 70, 0)).toBe(1);
+    expect(nearestPoint(pts, 999, 0)).toBe(2);
+  });
+  it("gleicher Tag: die Höhe entscheidet", () => {
+    const pts = [{ x: 50, y: 10 }, { x: 50, y: 80 }];
+    expect(nearestPoint(pts, 55, 70)).toBe(1);
+    expect(nearestPoint(pts, 55, 20)).toBe(0);
   });
 });

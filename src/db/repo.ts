@@ -238,7 +238,10 @@ export async function importBackup(text: string, database: AppDB = db) {
     }
     // Die eingespielte Datei ist selbst die jüngste Sicherung dieses Stands
     const exported = new Date(parsed.exportedAt ?? NaN);
-    if (!Number.isNaN(exported.getTime())) await putBackupDays({ lastBackupOn: isoDate(exported), backupSnoozedOn: null }, database);
+    if (!Number.isNaN(exported.getTime())) {
+      const day = isoDate(exported), today = isoDate();
+      await putBackupDays({ lastBackupOn: day > today ? today : day, backupSnoozedOn: null }, database);
+    }
   });
 }
 

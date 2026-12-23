@@ -7,8 +7,12 @@ export function valueScale(values: number[], { invert = false, include = [] }: {
   return { top, bottom, at: (v: number) => Math.abs((v - top) / (bottom - top)) };
 }
 
-export function nearestIndex(xs: number[], x: number): number {
+/** Nächster Punkt nach Datum; bei gleichem Tag entscheidet die Höhe. */
+export function nearestPoint(points: { x: number; y: number }[], x: number, y: number): number {
   let best = 0;
-  xs.forEach((v, i) => { if (Math.abs(v - x) < Math.abs(xs[best] - x)) best = i; });
+  points.forEach((p, i) => {
+    const dx = Math.abs(p.x - x), bx = Math.abs(points[best].x - x);
+    if (dx < bx || (dx === bx && Math.abs(p.y - y) < Math.abs(points[best].y - y))) best = i;
+  });
   return best;
 }

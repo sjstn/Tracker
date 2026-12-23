@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
-import { nearestIndex, valueScale } from "../lib/chart";
+import { nearestPoint, valueScale } from "../lib/chart";
 import { fmt, niceDate } from "../lib/format";
 
 /** note: Zusatz beim Antippen, z. B. der Puls zur Pace */
@@ -24,7 +24,7 @@ interface Props {
 
 /** Schlanker Verlaufsgraph ohne Bibliothek. Punkte werden nach Datum verteilt, Antippen zeigt den Wert. */
 export function LineChart({ points, unit, color = "var(--plate-ink)", height = 150, format = (v) => `${fmt(v)} ${unit}`, invert, highlight = true, band, range }: Props) {
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState<{ i: number; key: string } | null>(null);
   if (points.length < 2) {
     return <p className="text-sm text-soft">Der Verlauf erscheint ab zwei Einträgen.</p>;
   }
@@ -33,13 +33,15 @@ export function LineChart({ points, unit, color = "var(--plate-ink)", height = 1
   const [d0, d1] = range ?? [points[0].date, points[points.length - 1].date];
   const t0 = new Date(d0).getTime(), t1 = new Date(d1).getTime();
   const scale = valueScale(points.map((p) => p.value), { invert, include: band && [band.min, band.max] });
-  const xs = ts.map((t) => padL + ((t - t0) / (t1 - t0 || 1)) * (W - padL - padR));
+  const xs = ts.map((t) => padL + (t1 === t0 ? 0.5 : (t - t0) / (t1 - t0)) * (W - padL - padR));
   const y = (v: number) => padT + scale.at(v) * (H - padT - padB);
   const d = points.map((p, i) => `${i ? "L" : "M"}${xs[i].toFixed(1)},${y(p.value).toFixed(1)}`).join(" ");
   const last = points[points.length - 1];
   const vs = points.map((p) => p.value);
   const bestI = highlight ? vs.indexOf(invert ? Math.min(...vs) : Math.max(...vs)) : -1;
-  const active = picked !== null && picked < points.length ? picked : null;
+  // Kommt ein Eintrag dazu oder fällt weg, passt die Auswahl nicht mehr
+  const key = `${points.length}|${points[0].date}|${last.date}`;
+  const active = picked?.key === key ? picked.i : null;
   const shown = active === null ? null : points[active];
 
   // Beschriftung dorthin, wo die Kurve gerade nicht verläuft
@@ -48,13 +50,14 @@ export function LineChart({ points, unit, color = "var(--plate-ink)", height = 1
 
   const pick = (e: PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
-    setPicked(nearestIndex(xs, ((e.clientX - box.left) / box.width) * W));
+    const at = nearestPoint(points.map((p, i) => ({ x: xs[i], y: y(p.value) })), ((e.clientX - box.left) / box.width) * W, ((e.clientY - box.top) / box.height) * H);
+    setPicked({ i: at, key });
   };
   const onKey = (e: KeyboardEvent) => {
     const step = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
     if (!step) return;
     e.preventDefault();
-    setPicked(Math.min(points.length - 1, Math.max(0, (active ?? points.length) + step)));
+    setPicked({ i: Math.min(points.length - 1, Math.max(0, (active ?? points.length) + step)), key });
   };
 
   return (

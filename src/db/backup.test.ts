@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
+import { isoDate } from "../lib/format";
 import { AppDB, getSettings } from "./db";
 import { exportBackup, importBackup, markBackupSaved, snoozeBackup } from "./repo";
 
@@ -21,6 +22,12 @@ describe("Sicherung merken", () => {
     json.exportedAt = "2026-12-10T12:00:00.000Z";
     await importBackup(JSON.stringify(json), db);
     expect((await getSettings(db)).lastBackupOn).toBe("2026-12-10");
+  });
+  it("Datei mit Datum in der Zukunft zählt höchstens als heute", async () => {
+    const json = JSON.parse(await exportBackup(db));
+    json.exportedAt = "2099-01-01T12:00:00.000Z";
+    await importBackup(JSON.stringify(json), db);
+    expect((await getSettings(db)).lastBackupOn).toBe(isoDate());
   });
   it("Datei ohne lesbares Datum lässt sich trotzdem einspielen", async () => {
     const json = JSON.parse(await exportBackup(db));

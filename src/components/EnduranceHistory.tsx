@@ -9,20 +9,25 @@ import { Card, Section } from "./ui";
 /** Tempo und Puls einer Ausdauer-Art untereinander mit gleicher Zeitachse: schneller bei gleichem Puls = fitter. */
 export function EnduranceHistory({ plan, runs, maxHr }: { plan: RunPlan; runs: Run[]; maxHr: number | null }) {
   const list = historyRuns(plan, runs);
-  if (!list.length) return null;
+  if (!runs.length) return null;
+  if (!list.length) {
+    return <Section title="Verlauf"><p className="text-sm text-soft">Noch keine Einheiten mit {plan.sport === "swim" && plan.swimStyle ? "diesem Stil" : "dieser Sportart"}.</p></Section>;
+  }
+  const swim = plan.sport === "swim";
   const bike = isBike(plan.sport);
-  // Rad in km/h, sonst Sekunden pro km (oben = schneller)
+  // Rad in km/h, Schwimmen Sekunden pro 100 m, Laufen Sekunden pro km
   const format = (v: number) => {
     if (bike) return `${fmt(v, 1)} km/h`;
-    const t = tempo(plan.sport, 1, v);
+    const t = tempo(plan.sport, swim ? 0.1 : 1, v);
     return t ? `${t.value} ${t.unit}` : "";
   };
-  const value = (r: Run) => (bike ? r.km / (r.seconds / 3600) : r.seconds / r.km);
+  const fromPace = (secPerKm: number) => (bike ? 3600 / secPerKm : swim ? secPerKm / 10 : secPerKm);
+  const value = (r: Run) => fromPace(r.seconds / r.km);
   const withHr = list.filter((r) => r.avgHr !== null);
   const range: [string, string] = [list[0].date, list[list.length - 1].date];
   const zone = plan.hrZone && maxHr ? zoneRange(maxHr, plan.hrZone as HrZone) : null;
   const progress = plan.hrZone ? zoneProgress(list) : null;
-  const style = plan.sport === "swim" && list[0].swimStyle ? ` (${swimStyleLabel(list[0].swimStyle)})` : "";
+  const style = swim && list[0].swimStyle ? ` (${swimStyleLabel(list[0].swimStyle)})` : "";
 
   return (
     <Section title={`Verlauf${style}`}>
@@ -41,7 +46,7 @@ export function EnduranceHistory({ plan, runs, maxHr }: { plan: RunPlan; runs: R
         )}
         {progress && (
           <p className="text-sm">
-            Tempo in Zone {plan.hrZone}: vor 4 Wochen <b className="tnum">{format(bike ? 3600 / progress.before : progress.before)}</b>, jetzt <b className="tnum">{format(bike ? 3600 / progress.now : progress.now)}</b>
+            Tempo in Zone {plan.hrZone}: vor 4 Wochen <b className="tnum">{format(fromPace(progress.before))}</b>, jetzt <b className="tnum">{format(fromPace(progress.now))}</b>
           </p>
         )}
       </Card>
