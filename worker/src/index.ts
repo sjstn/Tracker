@@ -2,7 +2,8 @@
  * Garmin-Sync für Tracker (Cloudflare Worker).
  *
  * Reicht genau zwei Dinge aus der Garmin Connect Personal API an die App durch:
- *   GET /activities?since=YYYY-MM-DD   Liste der eigenen Aktivitäten (nur Kennung, Start, Art, Dauer, Distanz)
+ *   GET /activities?since=YYYY-MM-DD&start=N   Liste der eigenen Aktivitäten, je 100 ab Position N, neueste zuerst
+ *                                              (nur Kennung, Start, Art, Dauer, Distanz)
  *   GET /activity/<id>                 Originaldatei einer Aktivität (ZIP mit .fit)
  *
  * Sicherheit:
@@ -22,6 +23,7 @@ export interface Env {
 const GARMIN = "https://personal.connectapi.garmin.com";
 const TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
 const MAX_LIST = 100;
+const MAX_START = 20_000;
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
 // Garmin-Zugang nur im Arbeitsspeicher dieser Instanz, gilt 24 h; wird eine Stunde vorher erneuert
@@ -105,6 +107,7 @@ export function slimActivity(a: Record<string, unknown>) {
   return {
     id: numOrNull(a.activityId),
     start: str(a.startTimeLocal) ?? str(a.startTimeGMT),
+    startGmt: str(a.startTimeGMT),
     type: str(type),
     seconds: numOrNull(a.duration),
     meters: numOrNull(a.distance),
@@ -129,12 +132,15 @@ export async function handle(req: Request, env: Env, fetcher: typeof fetch = fet
     if (url.pathname === "/activities") {
       const since = url.searchParams.get("since");
       if (!isDay(since)) return json({ error: "since" }, 400, c);
+      const startParam = url.searchParams.get("start") ?? "0";
+      if (!/^\d{1,5}$/.test(startParam) || Number(startParam) > MAX_START) return json({ error: "start" }, 400, c);
+      const start = Number(startParam);
       const today = new Date().toISOString().slice(0, 10);
-      const q = new URLSearchParams({ start: "0", limit: String(MAX_LIST), startDate: since, endDate: today });
+      const q = new URLSearchParams({ start: String(start), limit: String(MAX_LIST), startDate: since, endDate: today });
       const res = await garminGet(`/activitylist-service/activities/search/activities?${q}`, "application/json", env, fetcher);
       const list = await res.json();
       const items = Array.isArray(list) ? list.filter((a) => a && typeof a === "object").map((a) => slimActivity(a as Record<string, unknown>)).filter((a) => a.id !== null) : [];
-      return json({ activities: items }, 200, c);
+      return json({ activities: items, start, limit: MAX_LIST }, 200, c);
     }
     const m = url.pathname.match(/^\/activity\/(\d{1,20})$/);
     if (m) {

@@ -6,7 +6,7 @@ import type { PlanDay, RunPlan } from "../db/types";
 import { Button, Card, Empty, Header, Section, Select, toast } from "../components/ui";
 import type { FitActivity } from "../lib/fitAnalysis";
 import { collectFitFiles, expandArchive, type NamedBytes } from "../lib/fitFiles";
-import { downloadActivity, GarminSyncError, loadGarmin, markSeen } from "../lib/garminSync";
+import { deferIds, downloadActivity, GarminSyncError, loadGarmin, markSeen, nextBatch, singleActivityError } from "../lib/garminSync";
 import { clock, niceDate } from "../lib/format";
 import { describeIntervals } from "../lib/intervals";
 import { navigate } from "../lib/router";
@@ -15,8 +15,8 @@ import { useToday } from "../lib/useToday";
 
 type Stage =
   | { kind: "pick" }
-  | { kind: "reading"; done: number; total: number }
-  | { kind: "review"; rows: ImportRow[]; zones: number[] | null; planDays: PlanDay[]; skipped: [string, number][]; failed: string[] }
+  | { kind: "reading"; done: number; total: number; left?: number }
+  | { kind: "review"; rows: ImportRow[]; zones: number[] | null; planDays: PlanDay[]; skipped: [string, number][]; failed: string[]; note?: string }
   | { kind: "saving" };
 
 /** Garmin-Dateien einlesen: einzeln, mehrere oder als ZIP. Vorschau mit erkannter Zone und Art, dann importieren.
@@ -27,8 +27,12 @@ export function FitImport({ garmin = false }: { garmin?: boolean }) {
   const [stage, setStage] = useState<Stage>(garmin ? { kind: "reading", done: 0, total: 0 } : { kind: "pick" });
   // Garmin-Kennungen dieses Imports; nach dem Speichern nicht mehr anbieten
   const garminIds = useRef<number[]>([]);
+  // Block aus „Alle holen“: nach dem Speichern geht es mit dem nächsten weiter
+  const fromBacklog = useRef(false);
+  // Kennungen, die in dieser Sitzung nicht geladen werden konnten: nicht gleich noch einmal versuchen
+  const failedNow = useRef(new Set<number>());
 
-  const parse = async (fits: NamedBytes[], failed: string[]) => {
+  const parse = async (fits: NamedBytes[], failed: string[], note?: string) => {
     const { parseFit } = await import("../lib/fit");
     const activities: FitActivity[] = [];
     const reasons = new Map<string, number>();
@@ -41,7 +45,7 @@ export function FitImport({ garmin = false }: { garmin?: boolean }) {
       if (i % 20 === 19) { setStage({ kind: "reading", done: i + 1, total: fits.length }); await new Promise((res) => setTimeout(res)); }
     }
     const prepared = await prepareImport(activities);
-    setStage({ kind: "review", ...prepared, skipped: [...reasons.entries()], failed });
+    setStage({ kind: "review", ...prepared, skipped: [...reasons.entries()], failed, note });
   };
 
   const read = async (list: FileList | null) => {
@@ -57,28 +61,52 @@ export function FitImport({ garmin = false }: { garmin?: boolean }) {
     }
   };
 
+  // Neue Aktivitäten, sonst der nächste Block aus „Alle holen“. Ältere langsam laden; bremst Garmin, wird mit dem Geladenen weitergemacht.
+  const loadGarmin_ = async () => {
+    const c = loadGarmin();
+    const batch = c ? nextBatch(c) : null;
+    if (!c || !batch?.ids.length) { toast("Keine neuen Einheiten von Garmin."); setStage({ kind: "pick" }); return; }
+    garminIds.current = [];
+    fromBacklog.current = batch.fromBacklog;
+    const left = batch.fromBacklog ? c.backlog.length : 0;
+    const fits: NamedBytes[] = [];
+    const failed: string[] = [];
+    const failedIds: number[] = [];
+    let streak = 0;
+    let note: string | undefined;
+    for (let i = 0; i < batch.ids.length; i++) {
+      setStage({ kind: "reading", done: i, total: batch.ids.length, left: left || undefined });
+      const id = batch.ids[i];
+      try {
+        fits.push(...await expandArchive(`${id}.zip`, await downloadActivity(c, id)));
+        garminIds.current.push(id);
+        streak = 0;
+      } catch (e) {
+        // Einzelne kaputte Datei: weiter mit den anderen; nach drei Fehlern in Folge stimmt eher etwas Grundsätzliches nicht
+        const single = singleActivityError(e) && ++streak < 3;
+        if (!single && e instanceof GarminSyncError) {
+          deferIds(failedIds);
+          if (!fits.length) { toast(e.message); setStage({ kind: "pick" }); return; }
+          // Gebremst oder Worker weg: mit dem Geladenen weiter, der Rest bleibt in der Warteschlange
+          note = `${e.message} Der Rest bleibt für später.`;
+          break;
+        }
+        failed.push(`Garmin-Aktivität ${id}`);
+        failedIds.push(id);
+        failedNow.current.add(id);
+      }
+      if (batch.fromBacklog) await new Promise((res) => setTimeout(res, 300));
+    }
+    if (batch.fromBacklog) deferIds(failedIds);
+    if (left > garminIds.current.length) note = note ?? `Block von ${garminIds.current.length} Aktivitäten. Danach geht es mit den nächsten weiter, insgesamt noch ${left}.`;
+    await parse(fits, failed, note);
+  };
+
   const started = useRef(false);
   useEffect(() => {
     if (!garmin || started.current) return;
     started.current = true;
-    (async () => {
-      const c = loadGarmin();
-      if (!c?.pending.length) { toast("Keine neuen Einheiten von Garmin."); setStage({ kind: "pick" }); return; }
-      const fits: NamedBytes[] = [];
-      const failed: string[] = [];
-      for (let i = 0; i < c.pending.length; i++) {
-        setStage({ kind: "reading", done: i, total: c.pending.length });
-        const id = c.pending[i];
-        try {
-          fits.push(...await expandArchive(`${id}.zip`, await downloadActivity(c, id)));
-          garminIds.current.push(id);
-        } catch (e) {
-          if (e instanceof GarminSyncError && !fits.length && i === 0) { toast(e.message); setStage({ kind: "pick" }); return; }
-          failed.push(`Garmin-Aktivität ${id}`);
-        }
-      }
-      await parse(fits, failed);
-    })().catch(() => { toast("Garmin-Sync fehlgeschlagen."); setStage({ kind: "pick" }); });
+    loadGarmin_().catch(() => { toast("Garmin-Sync fehlgeschlagen."); setStage({ kind: "pick" }); });
   }, [garmin]);
 
   const save = async (rows: ImportRow[]) => {
@@ -86,7 +114,14 @@ export function FitImport({ garmin = false }: { garmin?: boolean }) {
     try {
       const { created, merged } = await applyImport(rows, today);
       markSeen(garminIds.current);
-      toast([created && `${created} neu`, merged && `${merged} ergänzt`].filter(Boolean).join(", ") || "Nichts importiert");
+      const done = [created && `${created} neu`, merged && `${merged} ergänzt`].filter(Boolean).join(", ") || "Nichts importiert";
+      const left = garmin && fromBacklog.current && garminIds.current.length ? (loadGarmin()?.backlog ?? []).filter((id) => !failedNow.current.has(id)).length : 0;
+      if (left) {
+        toast(`${done}. Weiter mit den nächsten …`);
+        await loadGarmin_();
+        return;
+      }
+      toast(done);
       navigate("history", true);
     } catch {
       toast("Import fehlgeschlagen.");
@@ -98,7 +133,12 @@ export function FitImport({ garmin = false }: { garmin?: boolean }) {
     <div>
       <Header title={garmin ? "Neu von Garmin" : "Garmin-Import"} onBack />
       {stage.kind === "pick" && <Pick onFiles={read} />}
-      {stage.kind === "reading" && <p className="mt-6 text-center text-sm text-soft">{garmin ? "Lade von Garmin" : "Lese Dateien"} … {stage.total > 1 ? `${stage.done} von ${stage.total}` : ""}</p>}
+      {stage.kind === "reading" && (
+        <p className="mt-6 text-center text-sm text-soft" aria-live="polite">
+          {garmin ? "Lade von Garmin" : "Lese Dateien"} … {stage.total > 1 ? `${stage.done} von ${stage.total}` : ""}
+          {stage.left ? <span className="mt-1 block">Ältere Aktivitäten: noch {stage.left} insgesamt. Du kannst jederzeit zurück und später weitermachen.</span> : null}
+        </p>
+      )}
       {stage.kind === "saving" && <p className="mt-6 text-center text-sm text-soft">Speichere …</p>}
       {stage.kind === "review" && plans && <Review key={stage.rows.length} stage={stage} plans={plans} onSave={save} onCancel={() => setStage({ kind: "pick" })} />}
     </div>
@@ -144,6 +184,7 @@ function Review({ stage, plans, onSave, onCancel }: {
       {stage.zones === null && rows.some((r) => r.activity.hr.length > 1 && !r.rec.watchZones) && (
         <Card className="mb-3 border-danger/40 p-3 text-sm">Diese Dateien enthalten keine Pulszonen der Uhr, und unter „Ich“ fehlen Alter oder Max-HF. Trag sie ein und importiere dann.</Card>
       )}
+      {stage.note && <Card className="mb-3 p-3 text-sm">{stage.note}</Card>}
       <p className="text-sm text-soft">{rows.length} {rows.length === 1 ? "Aktivität" : "Aktivitäten"} gefunden. Prüf Art und Aktion, dann importieren.</p>
       {(stage.skipped.length > 0 || stage.failed.length > 0) && (
         <details className="mt-2 text-sm text-soft">

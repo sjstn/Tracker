@@ -9,9 +9,9 @@ vi.stubGlobal("localStorage", {
 });
 vi.stubGlobal("window", { dispatchEvent: () => true });
 
-const { checkGarmin, isEnduranceType, loadGarmin, markSeen, newSyncToken, normalizeWorkerUrl, queryStart, saveGarmin, GarminSyncError, listActivities } = await import("./garminSync");
+const { checkGarmin, deferIds, gmtIso, isEnduranceType, listPage, loadGarmin, markSeen, newSyncToken, nextBatch, normalizeWorkerUrl, queryStart, queueAll, saveGarmin, singleActivityError, BATCH, GarminSyncError, listActivities } = await import("./garminSync");
 
-const base = { url: "https://w.example", token: "t".repeat(43), since: "2026-12-01", lastCheck: null, seen: [], pending: [] };
+const base = { url: "https://w.example", token: "t".repeat(43), since: "2026-12-01", lastCheck: null, seen: [], pending: [], backlog: [] };
 beforeEach(() => store.clear());
 
 describe("Einstellungen", () => {
@@ -61,5 +61,67 @@ describe("checkGarmin", () => {
     await expect(listActivities(base, "2026-12-01")).rejects.toThrow("Personal API Key abgelaufen");
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
     await expect(listActivities(base, "2026-12-01")).rejects.toThrow("nicht erreichbar");
+  });
+});
+
+describe("Alle holen", () => {
+  // Worker mit 250 Aktivitäten, neueste zuerst, je Seite 100
+  const all = [...Array(250)].map((_, i) => ({
+    id: 1000 - i, start: null, startGmt: `2026-${String(12 - Math.floor(i / 25)).padStart(2, "0")}-01 08:00:00`,
+    type: i % 5 === 0 ? "strength_training" : i % 7 === 0 ? "walking" : "running", seconds: 1800, meters: 5000,
+  }));
+  const worker = () => vi.fn(async (url: string) => {
+    const start = Number(new URL(url).searchParams.get("start"));
+    return Response.json({ activities: all.slice(start, start + 100), start, limit: 100 });
+  });
+
+  it("blättert durch alle Seiten, nimmt nur fehlende Ausdauer, schon Importierte und Gesehene nicht", async () => {
+    saveGarmin({ ...base, seen: [999], pending: [998] });
+    const f = worker();
+    vi.stubGlobal("fetch", f);
+    const pages: number[] = [];
+    const imported = new Set([gmtIso(all[3].startGmt)!]); // id 997
+    const n = await queueAll(imported, (k) => pages.push(k));
+    expect(f).toHaveBeenCalledTimes(3);
+    expect(String(f.mock.calls[2][0])).toContain("since=2000-01-01&start=200");
+    expect(pages).toEqual([100, 200, 250]);
+    const c = loadGarmin()!;
+    expect(c.backlog).not.toContain(999);
+    expect(c.backlog).not.toContain(998);
+    expect(c.backlog.some((id) => all.find((a) => a.id === id)!.startGmt === all[3].startGmt)).toBe(false);
+    expect(c.backlog.every((id) => all.find((a) => a.id === id)!.type === "running")).toBe(true);
+    expect(n).toBe(c.backlog.length);
+    expect(c.backlog[0]).toBeGreaterThan(c.backlog[1]); // neueste zuerst
+  });
+
+  it("alter Worker ohne Blättern: klare Meldung statt Endlosschleife", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ activities: all.slice(0, 100) })));
+    await expect(listPage(base, "2000-01-01", 100)).rejects.toThrow("npx wrangler deploy");
+  });
+
+  it("erst neue, dann Blöcke aus der Warteschlange; Gesehenes fällt raus, Fehlerhaftes ans Ende", () => {
+    const backlog = [...Array(100)].map((_, i) => 500 - i);
+    expect(nextBatch({ ...base, pending: [1, 2], backlog })).toEqual({ ids: [1, 2], fromBacklog: false });
+    expect(nextBatch({ ...base, backlog }).ids).toEqual(backlog.slice(0, BATCH));
+    saveGarmin({ ...base, backlog });
+    markSeen([500, 499]);
+    deferIds([498]);
+    const c = loadGarmin()!;
+    expect(c.backlog.slice(0, 2)).toEqual([497, 496]);
+    expect(c.backlog.at(-1)).toBe(498);
+    expect(c.seen).toEqual([500, 499]);
+  });
+
+  it("Startzeit in UTC wie im fitKey", () => {
+    expect(gmtIso("2026-12-21 15:03:32")).toBe("2026-12-21T15:03:32.000Z");
+    expect(gmtIso("2026-12-21T15:03:32.0")).toBe("2026-12-21T15:03:32.000Z");
+    expect(gmtIso(null)).toBeNull();
+    expect(gmtIso("gestern")).toBeNull();
+  });
+
+  it("nur kaputte Einzeldateien gelten als Einzelfehler", () => {
+    expect(singleActivityError(new GarminSyncError("x", "file"))).toBe(true);
+    expect(singleActivityError(new GarminSyncError("x", "garmin_rate_limit"))).toBe(false);
+    expect(singleActivityError(new GarminSyncError("x"))).toBe(false);
   });
 });
