@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Run, RunPlan } from "../db/types";
-import { compareRuns, describeGuidance, raisedHint, guidance, lastComparable, nextTarget, zoneProgress } from "./endurance";
+import { compareRuns, describeGuidance, historyRuns, raisedHint, guidance, lastComparable, nextTarget, zoneProgress } from "./endurance";
 
 const plan = { id: 1, name: "Z2", order: 0, sport: "run", swimStyle: null, targetKind: "duration", targetValue: 2700, paceMin: null, paceMax: null,
   hrZone: 2, incrementType: "fixed", incrementValue: 300, targetCap: 3600, lastIncreaseOn: null } as RunPlan;
@@ -108,5 +108,23 @@ describe("Fixes aus der Prüfung", () => {
     expect(raisedHint(raised, [run({ date: "2026-12-14" }), run({ id: 2, date: "2026-12-16" })])).toBeNull();
     expect(raisedHint({ ...raised, sport: "swim", targetKind: "distance", previousTarget: 1.5 }, [])).toBe("letztes Mal 1.500 m geschafft");
     expect(raisedHint(plan, [])).toBeNull();
+  });
+});
+
+describe("historyRuns", () => {
+  it("älteste zuerst, nur die aktuelle Sportart, ohne Einheiten ohne Tempo", () => {
+    const runs = [run({ id: 1, date: "2026-12-16" }), run({ id: 2, date: "2026-12-10" }), run({ id: 3, sport: "bike_indoor" }), run({ id: 4, seconds: 0 })];
+    expect(historyRuns({ sport: "run", swimStyle: null }, runs).map((r) => r.id)).toEqual([2, 1]);
+  });
+  it("Schwimmen: Stil der Art, sonst der zuletzt geschwommene", () => {
+    const swims = [run({ id: 1, sport: "swim", swimStyle: "breaststroke", date: "2026-12-10" }), run({ id: 2, sport: "swim", swimStyle: "freestyle", date: "2026-12-12" }),
+      run({ id: 3, sport: "swim", swimStyle: "breaststroke", date: "2026-12-14" })];
+    expect(historyRuns({ sport: "swim", swimStyle: "freestyle" }, swims).map((r) => r.id)).toEqual([2]);
+    expect(historyRuns({ sport: "swim", swimStyle: null }, swims).map((r) => r.id)).toEqual([1, 3]);
+  });
+  it("höchstens die letzten 60", () => {
+    const many = Array.from({ length: 70 }, (_, i) => run({ id: i + 1 }));
+    const h = historyRuns({ sport: "run", swimStyle: null }, many);
+    expect([h.length, h[0].id]).toEqual([60, 11]);
   });
 });

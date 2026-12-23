@@ -22,6 +22,15 @@ export function lastComparable(
   return candidates[0] ?? null;
 }
 
+/** Einheiten für die Verlaufskurve, älteste zuerst. Beim Schwimmen nur ein Stil, sonst sind die Zeiten nicht vergleichbar. */
+export function historyRuns(plan: Pick<RunPlan, "sport" | "swimStyle">, runs: Run[], limit = 60): Run[] {
+  const list = runs
+    .filter((r) => r.sport === plan.sport && r.km > 0 && r.seconds > 0)
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.id ?? 0) - (b.id ?? 0));
+  const style = plan.swimStyle ?? list[list.length - 1]?.swimStyle ?? null;
+  return (plan.sport === "swim" ? list.filter((r) => r.swimStyle === style) : list).slice(-limit);
+}
+
 /** Veränderung gegenüber dem letzten Mal: Tempo in der Form der Sportart, Puls in Schlägen. */
 export function compareRuns(sport: Sport, last: Run, km: number, seconds: number, avgHr: number | null): { tempo: string | null; hr: string | null } {
   let tempo: string | null = null;

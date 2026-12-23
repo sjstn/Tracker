@@ -3,13 +3,13 @@ import { useEffect, useState } from "react";
 import { db } from "../db/db";
 import { deleteRunPlan, refInUse } from "../db/schedule";
 import type { HrZone, Sport } from "../db/types";
-import { Button, Card, Empty, Field, Header, Input, NumberInput, Segments, toast } from "../components/ui";
+import { Button, Empty, Field, Header, Input, NumberInput, Segments, toast } from "../components/ui";
+import { EnduranceHistory } from "../components/EnduranceHistory";
 import { useMaxHr } from "../components/useMaxHr";
-import { zoneProgress } from "../lib/endurance";
 import { NO_ZONES_HINT, zoneRange } from "../lib/hrZones";
 import { formFromRunPlan, runPlanFromForm, validateRunPlan, type RunPlanForm } from "../lib/runTarget";
 import { back, navigate } from "../lib/router";
-import { SPORTS, SWIM_STYLES, tempo } from "../lib/sports";
+import { SPORTS, SWIM_STYLES } from "../lib/sports";
 
 const SPORT_OPTIONS = SPORTS.map((s) => [s.id, s.label] as const);
 const ZONE_OPTIONS = [["", "keine"], ...([1, 2, 3, 4, 5] as const).map((z) => [`${z}`, `${z}`] as const)] as const;
@@ -47,16 +47,12 @@ export function RunPlanEdit({ id }: { id: number }) {
   const err = (k: keyof RunPlanForm) => shown[k] && <span className="mt-1 block text-xs text-danger">{shown[k]}</span>;
   const unit = f.targetKind === "duration" ? "min" : swim ? "m" : "km";
   const range = f.hrZone && maxHr ? zoneRange(maxHr, Number(f.hrZone) as HrZone) : null;
-  const progress = plan.hrZone && runs ? zoneProgress(runs.filter((r) => r.sport === plan.sport)) : null;
-  const fmtProgress = (secPerKm: number) => {
-    const t = tempo(plan.sport, 1, secPerKm);
-    return t ? `${t.value} ${t.unit}` : "";
-  };
 
   return (
     <div>
       <Header title={plan.name} onBack />
-      <div className="grid gap-4">
+      {runs && <EnduranceHistory plan={plan} runs={runs} maxHr={maxHr ?? null} />}
+      <div className={`grid gap-4 ${runs?.length ? "mt-6" : ""}`}>
         <Field label="Name"><Input value={f.name} onChange={(e) => set({ name: e.target.value })} />{err("name")}</Field>
 
         <Segments label="Sportart" value={f.sport} options={SPORT_OPTIONS} cols={2}
@@ -130,12 +126,6 @@ export function RunPlanEdit({ id }: { id: number }) {
               </>
             )}
           </div>
-        )}
-
-        {progress && (
-          <Card className="p-3 text-sm">
-            Tempo in Zone {plan.hrZone}: vor 4 Wochen <b className="tnum">{fmtProgress(progress.before)}</b>, jetzt <b className="tnum">{fmtProgress(progress.now)}</b>
-          </Card>
         )}
       </div>
       <div className="mt-8 grid gap-2">
