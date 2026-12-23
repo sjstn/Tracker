@@ -15,6 +15,24 @@ describe("Einstellungen für den Assistenten", () => {
     expect(s.birthDate).toBeNull();
   });
 
+  it("Coach: Standardwerte bei alten Einträgen, ungültige Werte fallen weg", async () => {
+    const db = new AppDB("settings-" + Math.random());
+    await db.open();
+    const { coachEnabled, coachTargets, coachDismissed, coachRecapSeen, ...old } = DEFAULT_SETTINGS;
+    void coachEnabled; void coachTargets; void coachDismissed; void coachRecapSeen;
+    await db.settings.put(old as never);
+    expect(await getSettings(db)).toMatchObject({ coachEnabled: true, coachTargets: {}, coachDismissed: [], coachRecapSeen: null });
+    await db.settings.put({
+      ...DEFAULT_SETTINGS, coachEnabled: false, coachRecapSeen: "gestern",
+      coachTargets: { enduranceMin: 200, easyShare: 140, strengthMin: "3", foo: 1 },
+      coachDismissed: [{ key: "a", week: "2026-12-14", planValue: 3 }, { key: "b", planValue: 6 }, { key: "c" }, null],
+    } as never);
+    expect(await getSettings(db)).toMatchObject({
+      coachEnabled: false, coachRecapSeen: null, coachTargets: { enduranceMin: 200 },
+      coachDismissed: [{ key: "a", week: "2026-12-14" }, { key: "b", planValue: 6 }],
+    });
+  });
+
   it("verwerfen ungültige Namen und Geburtsdaten", async () => {
     const db = new AppDB("settings-" + Math.random());
     await db.open();

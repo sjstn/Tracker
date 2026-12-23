@@ -117,6 +117,7 @@ export function Profile() {
         <Card>
           <ul className="divide-y divide-line">
             {link("Trainingsregeln", `${settings.repTargetMin}–${settings.repTargetMax} Wdh., Pause ${settings.restSeconds ? `${settings.restSeconds} s` : "aus"}`, () => navigate("settings/training"))}
+            {link("Coach", settings.coachEnabled ? "Richtwerte für die Woche, Hinweise" : "Ausgeschaltet", () => navigate("settings/coach"))}
             {link("Darstellung", `${ACCENTS.find(([k]) => k === settings.accent)?.[1] ?? ""}, ${THEMES.find(([k]) => k === settings.theme)?.[1] ?? ""}`, () => navigate("settings/look"))}
             {link("Daten und Sicherung", `Letzte Sicherung: ${backupAge(settings.lastBackupOn, isoDate())}`, () => navigate("settings/data"))}
             {link("Einrichtung wiederholen", running ? "Geht, sobald das laufende Training beendet ist" : "Größe, Regeln und Woche Schritt für Schritt", () => navigate("setup"), running)}

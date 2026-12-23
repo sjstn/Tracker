@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import type {
-  BodyweightEntry, Exercise, LoggedExercise, LoggedSet, PlanDay, Routine, RoutineExercise,
+  BodyweightEntry, CoachTargets, Exercise, LoggedExercise, LoggedSet, PlanDay, Routine, RoutineExercise,
   Run, RunPlan, SetTemplate, Settings, WorkoutDraft, WorkoutSession,
 } from "./types";
 
@@ -43,6 +43,10 @@ export const DEFAULT_SETTINGS: Settings = {
   tourSeen: false,
   lastBackupOn: null,
   backupSnoozedOn: null,
+  coachEnabled: true,
+  coachTargets: {},
+  coachDismissed: [],
+  coachRecapSeen: null,
 };
 
 export const MUSCLE_GROUPS = ["Brust", "Rücken", "Beine", "Schultern", "Arme", "Bauch"] as const;
@@ -120,6 +124,19 @@ export const db = new AppDB();
 
 const isDay = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
+const TARGET_FIELDS: (keyof CoachTargets)[] = ["enduranceMin", "easyShare", "strengthMin", "strengthMax", "bigSetsMin", "bigSetsMax", "smallSetsMin", "smallSetsMax", "restDaysMin"];
+
+/** Nur gültige Zahlen übernehmen; Unbekanntes fällt weg. */
+function cleanTargets(v: unknown): Partial<CoachTargets> {
+  if (!v || typeof v !== "object") return {};
+  const out: Partial<CoachTargets> = {};
+  for (const k of TARGET_FIELDS) {
+    const n = (v as Record<string, unknown>)[k];
+    if (typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= (k === "enduranceMin" ? 3000 : 100)) out[k] = Math.round(n);
+  }
+  return out;
+}
+
 export async function getSettings(database: AppDB = db): Promise<Settings> {
   const s = { ...DEFAULT_SETTINGS, ...((await database.settings.get("profile")) ?? {}) };
   // Eigene Arrays, damit niemand versehentlich die Standardwerte verändert
@@ -136,6 +153,13 @@ export async function getSettings(database: AppDB = db): Promise<Settings> {
   s.tourSeen = s.tourSeen === true;
   if (!isDay(s.lastBackupOn)) s.lastBackupOn = null;
   if (!isDay(s.backupSnoozedOn)) s.backupSnoozedOn = null;
+  s.coachEnabled = s.coachEnabled !== false;
+  s.coachTargets = cleanTargets(s.coachTargets);
+  s.coachDismissed = Array.isArray(s.coachDismissed)
+    ? s.coachDismissed.filter((d) => d && typeof d.key === "string" && (isDay(d.week) || typeof d.planValue === "number"))
+      .map((d) => (isDay(d.week) ? { key: d.key, week: d.week } : { key: d.key, planValue: d.planValue }))
+    : [];
+  if (!isDay(s.coachRecapSeen)) s.coachRecapSeen = null;
   return s;
 }
 

@@ -105,7 +105,30 @@ export interface Settings extends ProgressionFields {
   lastBackupOn: string | null;
   /** Tag, an dem die Sicherungs-Erinnerung weggetippt wurde */
   backupSnoozedOn: string | null;
+  /** Coach: Wochenbilanz und Hinweise */
+  coachEnabled: boolean;
+  /** Eigene Richtwerte; was fehlt, kommt aus dem Fokus */
+  coachTargets: Partial<CoachTargets>;
+  coachDismissed: CoachDismissal[];
+  /** Montag der Woche, deren Rückblick am Montag weggetippt wurde */
+  coachRecapSeen: string | null;
 }
+
+/** Richtwerte des Coaches je Woche. Minuten, Prozent locker, Anzahl Einheiten, Arbeitssätze je Muskelgruppe. */
+export interface CoachTargets {
+  enduranceMin: number;
+  easyShare: number;
+  strengthMin: number;
+  strengthMax: number;
+  bigSetsMin: number;
+  bigSetsMax: number;
+  smallSetsMin: number;
+  smallSetsMax: number;
+  restDaysMin: number;
+}
+
+/** Weggetippter Hinweis: `week` = nur diese Woche (Montag), `planValue` = solange die Musterwoche diesen Wert hat. */
+export interface CoachDismissal { key: string; week?: string; planValue?: number }
 
 export interface Exercise {
   id?: number;

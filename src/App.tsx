@@ -21,12 +21,13 @@ import { Week } from "./screens/Week";
 import { isAppEmpty } from "./db/setup";
 import { Setup } from "./screens/Setup";
 import { Tour } from "./screens/Tour";
+import { Coach } from "./screens/Coach";
 
 const TABS = [
   ["home", "Start"], ["routines", "Pläne"], ["history", "Fortschritt"], ["profile", "Ich"],
 ] as const;
 // Welcher Tab bei Unterseiten hervorgehoben wird
-const PARENT: Record<string, string> = { settings: "profile", trainings: "routines", routine: "routines", exercises: "history", exercise: "history", endurance: "history", session: "history", run: "home", runplan: "routines", week: "home" };
+const PARENT: Record<string, string> = { settings: "profile", trainings: "routines", routine: "routines", exercises: "history", exercise: "history", endurance: "history", session: "history", run: "home", runplan: "routines", week: "home", coach: "home" };
 
 export function App() {
   const { name, params } = useRoute();
@@ -65,12 +66,13 @@ export function App() {
     case "settings": screen = <SettingsPage page={params.id} key={params.id} />; break;
     case "profile": screen = <Profile />; break;
     case "week": screen = <Week />; break;
+    case "coach": screen = <Coach week={params.week} plan={params.plan === "1"} key={`${params.week ?? ""}${params.plan ?? ""}`} />; break;
     case "setup": screen = <Setup startAt={params.step} key={params.step ?? "all"} />; break;
     case "tour": screen = <Tour from={params.from} />; break;
     default: screen = <Home />;
   }
   // Einen gespeicherten Eintrag öffnet man aus dem Fortschritt, einen neuen vom Start
-  const active = name === "run" && id ? "history" : PARENT[name] ?? name;
+  const active = name === "run" && id ? "history" : name === "coach" && params.plan ? "routines" : PARENT[name] ?? name;
   const hideNav = name === "workout" || name === "setup" || name === "tour";
   useEffect(() => { document.documentElement.dataset.nav = hideNav ? "off" : "on"; }, [hideNav]);
 
