@@ -1,5 +1,5 @@
 import type { HrZone, RunPlan, Sport, SwimStyle } from "../db/types";
-import { zoneRange } from "./hrZones";
+import { zoneRange, type ZoneBounds } from "./hrZones";
 import { fmtInput, fmtMinutes, fmtPace, num, parsePace } from "./format";
 import { describeIntervals, pauseFromRow, pauseToRow, plannedBy, plannedFromRows, rowsFromIntervals, type IntervalBy, type IntervalRow } from "./intervals";
 import { DISTANCE_TOLERANCE_KM, fmtDistance } from "./sports";
@@ -22,8 +22,8 @@ export function checkRun(plan: RunTarget, km: number, seconds: number): RunCheck
   return { reached, pace, paceSec };
 }
 
-/** Ziel in Worten: "45 min · Zone 2: 114–133", "1.500 m", "Einfach machen". Ohne bekannte Max-HF nur "Zone 2". */
-export function describeTarget(plan: RunTarget & Partial<Pick<RunPlan, "hrZone" | "intervals" | "pauseSeconds">>, maxHr?: number | null): string {
+/** Ziel in Worten: "45 min · Zone 2: 114–133", "1.500 m", "Einfach machen". Ohne bekannte Zonen nur "Zone 2". */
+export function describeTarget(plan: RunTarget & Partial<Pick<RunPlan, "hrZone" | "intervals" | "pauseSeconds">>, zones?: ZoneBounds | null): string {
   const parts: string[] = [];
   if (plan.targetKind === "duration") parts.push(fmtMinutes(plan.targetValue));
   if (plan.targetKind === "distance") parts.push(fmtDistance(plan.sport, plan.targetValue));
@@ -35,7 +35,7 @@ export function describeTarget(plan: RunTarget & Partial<Pick<RunPlan, "hrZone" 
     else if (b !== null) parts.push(`nicht langsamer als ${fmtPace(b)} /km`);
   }
   if (plan.hrZone) {
-    const r = maxHr ? zoneRange(maxHr, plan.hrZone) : null;
+    const r = zones ? zoneRange(zones, plan.hrZone) : null;
     parts.push(r ? `Zone ${plan.hrZone}: ${r.min}–${r.max}` : `Zone ${plan.hrZone}`);
   }
   return parts.join(" · ") || "Einfach machen";

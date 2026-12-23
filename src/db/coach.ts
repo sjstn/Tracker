@@ -5,8 +5,7 @@ import {
   coachHints, coachTargets, dismissHint, planInput, pruneDismissed, visibleHints, weekInput,
   type CoachSnapshot, type Hint, type WeekInput,
 } from "../lib/coach";
-import { effectiveMaxHr } from "../lib/hrZones";
-import { currentAge } from "../lib/profile";
+import { settingsZones } from "../lib/hrZones";
 
 export async function coachSnapshot(database: AppDB = db): Promise<{ settings: Settings; snap: CoachSnapshot }> {
   const [settings, exercises, routines, routineExercises, setTemplates, runPlans, sessions, sets, runs, planDays] = await Promise.all([
@@ -14,10 +13,10 @@ export async function coachSnapshot(database: AppDB = db): Promise<{ settings: S
     database.setTemplates.toArray(), database.runPlans.toArray(), database.sessions.toArray(), database.loggedSets.toArray(),
     database.runs.toArray(), database.planDays.toArray(),
   ]);
-  const maxHr = effectiveMaxHr(settings.maxHr, currentAge(settings))?.value ?? null;
+  const zones = settingsZones(settings);
   return {
     settings,
-    snap: { maxHr, exercises, routines, routineExercises, setTemplates, runPlans, sessions, sets, runs, planDays, template: settings.weekTemplate },
+    snap: { zones, exercises, routines, routineExercises, setTemplates, runPlans, sessions, sets, runs, planDays, template: settings.weekTemplate },
   };
 }
 

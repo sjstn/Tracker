@@ -16,7 +16,7 @@ import { useToday } from "../lib/useToday";
 type Stage =
   | { kind: "pick" }
   | { kind: "reading"; done: number; total: number }
-  | { kind: "review"; rows: ImportRow[]; maxHr: number | null; planDays: PlanDay[]; skipped: [string, number][]; failed: string[] }
+  | { kind: "review"; rows: ImportRow[]; zones: number[] | null; planDays: PlanDay[]; skipped: [string, number][]; failed: string[] }
   | { kind: "saving" };
 
 /** Garmin-Dateien einlesen: einzeln, mehrere oder als ZIP. Vorschau mit erkannter Zone und Art, dann importieren.
@@ -141,8 +141,8 @@ function Review({ stage, plans, onSave, onCancel }: {
 
   return (
     <>
-      {stage.maxHr === null && (
-        <Card className="mb-3 border-danger/40 p-3 text-sm">Ohne Alter oder Max-HF unter „Ich“ kann die App keine Zonen erkennen. Trag sie ein und importiere dann.</Card>
+      {stage.zones === null && rows.some((r) => r.activity.hr.length > 1 && !r.rec.watchZones) && (
+        <Card className="mb-3 border-danger/40 p-3 text-sm">Diese Dateien enthalten keine Pulszonen der Uhr, und unter „Ich“ fehlen Alter oder Max-HF. Trag sie ein und importiere dann.</Card>
       )}
       <p className="text-sm text-soft">{rows.length} {rows.length === 1 ? "Aktivität" : "Aktivitäten"} gefunden. Prüf Art und Aktion, dann importieren.</p>
       {(stage.skipped.length > 0 || stage.failed.length > 0) && (
@@ -169,7 +169,7 @@ function Review({ stage, plans, onSave, onCancel }: {
 function recognizedText(row: ImportRow): string {
   const { rec, activity: a } = row;
   if (rec.intervals) return `Intervalle: ${describeIntervals(a.sport, rec.intervals, rec.pauseSeconds)}`;
-  if (rec.zone) return `Zone ${rec.zone}${rec.easyPercent !== null ? ` · ${rec.easyPercent} % locker` : ""}`;
+  if (rec.zone) return `Zone ${rec.zone}${rec.watchZones ? " (Uhr)" : ""}${rec.easyPercent !== null ? ` · ${rec.easyPercent} % locker` : ""}`;
   return a.hr.length ? "Puls ohne Zonen" : "ohne Puls";
 }
 

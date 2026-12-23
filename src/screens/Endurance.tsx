@@ -1,7 +1,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { EnduranceHistory } from "../components/EnduranceHistory";
 import { Marker } from "../components/plan/Marker";
-import { useMaxHr } from "../components/useMaxHr";
+import { useZones } from "../components/useZones";
 import { Button, Card, Empty, Header, Section } from "../components/ui";
 import { db } from "../db/db";
 import type { Run } from "../db/types";
@@ -74,7 +74,7 @@ export function EnduranceOverview() {
 export function EnduranceDetail({ id }: { id: number }) {
   const plan = useLiveQuery(async () => (await db.runPlans.get(id)) ?? null, [id]);
   const runs = useLiveQuery(() => db.runs.filter((r) => r.runPlanId === id).toArray(), [id]);
-  const maxHr = useMaxHr();
+  const zones = useZones();
   if (plan === undefined || !runs) return null;
   if (!plan) return <div><Header title="Ausdauer-Art" onBack={() => back("endurance")} /><Empty>Diese Ausdauer-Art gibt es nicht mehr.</Empty></div>;
   return (
@@ -83,13 +83,13 @@ export function EnduranceDetail({ id }: { id: number }) {
       <Card className="flex items-center gap-3 p-3">
         <span className="min-w-0 flex-1">
           <span className="block text-xs font-medium text-soft">{sportLabel(plan.sport)} · Ziel</span>
-          <span className="block text-sm font-semibold">{describeTarget(plan, maxHr)}</span>
+          <span className="block text-sm font-semibold">{describeTarget(plan, zones)}</span>
         </span>
         <Button className="min-h-10" onClick={() => navigate(`runplan/${id}`)}>Ändern</Button>
       </Card>
       {runs.length ? (
         <>
-          <EnduranceHistory plan={plan} runs={runs} maxHr={maxHr ?? null} />
+          <EnduranceHistory plan={plan} runs={runs} zones={zones ?? null} />
           <Section title="Alle Einheiten"><HistoryList runPlanId={id} empty={null} /></Section>
         </>
       ) : <div className="mt-4"><Empty>Noch keine Einheit. Nach dem ersten Eintrag siehst du hier Tempo und Puls.</Empty></div>}

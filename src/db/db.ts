@@ -3,6 +3,7 @@ import type {
   BodyweightEntry, CoachTargets, Exercise, Goal, LoggedExercise, LoggedSet, PlanDay, Routine, RoutineExercise,
   Run, RunPlan, SetTemplate, Settings, WorkoutDraft, WorkoutSession,
 } from "./types";
+import { validBounds } from "../lib/hrZones";
 
 /** Neue Ausdauer-Felder (v3) mit Standardwerten; alte Läufe sind Sportart "Laufen". */
 export const RUN_FIELD_DEFAULTS = {
@@ -47,6 +48,8 @@ export const DEFAULT_SETTINGS: Settings = {
   coachTargets: {},
   coachDismissed: [],
   coachRecapSeen: null,
+  watchZones: null,
+  zoneSource: "watch",
 };
 
 export const MUSCLE_GROUPS = ["Brust", "Rücken", "Beine", "Schultern", "Arme", "Bauch"] as const;
@@ -163,6 +166,9 @@ export async function getSettings(database: AppDB = db): Promise<Settings> {
       .map((d) => (isDay(d.week) ? { key: d.key, week: d.week } : { key: d.key, planValue: d.planValue }))
     : [];
   if (!isDay(s.coachRecapSeen)) s.coachRecapSeen = null;
+  const bounds = validBounds(s.watchZones?.bounds);
+  s.watchZones = bounds && isDay(s.watchZones?.date) ? { bounds, date: s.watchZones!.date } : null;
+  if (s.zoneSource !== "max") s.zoneSource = "watch";
   return s;
 }
 

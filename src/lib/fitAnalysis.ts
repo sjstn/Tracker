@@ -1,5 +1,5 @@
 import type { HrZone, Interval, PlanDay, Run, RunPlan, Sport, SwimStyle } from "../db/types";
-import { zoneRange } from "./hrZones";
+import type { ZoneBounds } from "./hrZones";
 
 /* Auswertung einer Garmin-Aktivität, unabhängig vom FIT-SDK: Zeit in Zonen, Zone der Einheit, Intervalle, passende Art. */
 
@@ -29,25 +29,27 @@ export interface FitActivity {
   /** Puls je Messpunkt: Sekunden seit Start, Schläge */
   hr: { t: number; hr: number }[];
   lapList: FitLap[];
+  /** Zonen, mit denen die Uhr gerechnet hat (z. B. nach Laktatschwelle): sechs Grenzen, Sekunden je Zone */
+  watchZones?: { bounds: ZoneBounds; seconds: number[] | null } | null;
 }
 
-const zoneOf = (hr: number, max: number): HrZone => {
-  for (const z of [5, 4, 3, 2] as const) if (hr >= zoneRange(max, z).min) return z;
+const zoneOf = (hr: number, bounds: ZoneBounds): HrZone => {
+  for (const z of [5, 4, 3, 2] as const) if (hr >= bounds[z - 1]) return z;
   return 1;
 };
 
 /** Sekunden je Zone aus der Pulskurve. Jeder Messpunkt gilt bis zum nächsten, höchstens 10 s (Lücken, Pausen). */
-export function zoneSeconds(hr: FitActivity["hr"], max: number): number[] {
+export function zoneSeconds(hr: FitActivity["hr"], bounds: ZoneBounds): number[] {
   const out = [0, 0, 0, 0, 0];
   for (let i = 0; i < hr.length - 1; i++) {
     const dt = Math.min(10, Math.max(0, hr[i + 1].t - hr[i].t));
-    out[zoneOf(hr[i].hr, max) - 1] += dt;
+    out[zoneOf(hr[i].hr, bounds) - 1] += dt;
   }
   return out.map(Math.round);
 }
 
 /** Zone der Einheit: zeitgewichteter Median des Pulses ohne die ersten 3 Minuten (der Puls braucht, bis er oben ist). */
-export function detectZone(hr: FitActivity["hr"], max: number): HrZone | null {
+export function detectZone(hr: FitActivity["hr"], bounds: ZoneBounds): HrZone | null {
   if (hr.length < 2) return null;
   const end = hr[hr.length - 1].t;
   const skip = end > 600 ? 180 : 0;
@@ -60,7 +62,7 @@ export function detectZone(hr: FitActivity["hr"], max: number): HrZone | null {
   if (!total) return null;
   weighted.sort((a, b) => a.hr - b.hr);
   let acc = 0;
-  for (const x of weighted) { acc += x.w; if (acc >= total / 2) return zoneOf(x.hr, max); }
+  for (const x of weighted) { acc += x.w; if (acc >= total / 2) return zoneOf(x.hr, bounds); }
   return null;
 }
 
@@ -113,14 +115,21 @@ export interface Recognized {
   pauseSeconds: number | null;
   /** Anteil Zone 1–2 an der Zeit mit Puls, 0–100 */
   easyPercent: number | null;
+  /** Zonen kommen von der Uhr statt aus der Max-HF der App */
+  watchZones: boolean;
 }
 
-export function recognize(a: FitActivity, maxHr: number | null): Recognized {
+/** Die Zonen der Uhr in der Datei gehen vor: Garmin Connect zeigt dieselben, und sie können nach Laktatschwelle eingestellt sein. */
+export function recognize(a: FitActivity, zones: ZoneBounds | null): Recognized {
   const iv = detectIntervals(a.lapList);
-  const zs = maxHr && a.hr.length > 1 ? zoneSeconds(a.hr, maxHr) : null;
+  const watch = a.watchZones ?? null;
+  const scale = watch ? watch.bounds : zones;
+  const fromWatch = watch?.seconds && watch.seconds.some((x) => x > 0) ? watch.seconds : null;
+  const zs = fromWatch ?? (scale && a.hr.length > 1 ? zoneSeconds(a.hr, scale) : null);
   const total = zs ? zs.reduce((t, x) => t + x, 0) : 0;
   return {
-    zone: maxHr ? detectZone(a.hr, maxHr) : null,
+    watchZones: !!watch,
+    zone: scale ? detectZone(a.hr, scale) : null,
     zoneSeconds: zs && total > 0 ? zs : null,
     intervals: iv?.intervals ?? null,
     pauseSeconds: iv?.pauseSeconds ?? null,

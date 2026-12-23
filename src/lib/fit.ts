@@ -1,6 +1,7 @@
 import { Decoder, Stream } from "@garmin/fitsdk";
 import type { Sport, SwimStyle } from "../db/types";
 import { isoDate } from "./format";
+import { validBounds } from "./hrZones";
 import type { FitActivity, FitLap } from "./fitAnalysis";
 
 /* Garmin-.fit lesen. Wird erst beim Import geladen, weil das SDK groß ist. */
@@ -36,6 +37,19 @@ function swimStyle(lengths: Msg[]): SwimStyle | null {
   for (const l of active) count.set(String(l.swimStroke), (count.get(String(l.swimStroke)) ?? 0) + 1);
   const [top, n] = [...count.entries()].sort((a, b) => b[1] - a[1])[0];
   return n / active.length >= 0.8 && STROKES[top] ? STROKES[top] : "mixed";
+}
+
+/**
+ * Zonen der Uhr aus time_in_zone zur Session. hrZoneHighBoundary hat sechs Werte: die Obergrenze von „unter Zone 1“,
+ * dann Z1 bis Z5. timeInHrZone hat dazu passend „unter Zone 1“ plus Z1–Z5; „unter Zone 1“ zählt die App zu Zone 1.
+ */
+function watchZones(m: Record<string, Msg[] | undefined>): FitActivity["watchZones"] {
+  const tiz = (m.timeInZoneMesgs ?? []).find((t) => t.referenceMesg === "session") ?? null;
+  const bounds = validBounds(Array.isArray(tiz?.hrZoneHighBoundary) ? (tiz.hrZoneHighBoundary as unknown[]).slice(0, 6) : null);
+  if (!bounds) return null;
+  const raw = Array.isArray(tiz?.timeInHrZone) ? (tiz.timeInHrZone as unknown[]).map((x) => num(x) ?? 0) : [];
+  const seconds = raw.length >= 6 ? [raw[0] + raw[1], raw[2], raw[3], raw[4], raw[5]].map(Math.round) : null;
+  return { bounds, seconds };
 }
 
 export function parseFit(bytes: Uint8Array): FitResult {
@@ -100,6 +114,7 @@ export function parseFit(bytes: Uint8Array): FitResult {
       km: Math.round(km * 1000) / 1000,
       avgHr: num(session.avgHeartRate),
       hr, lapList,
+      watchZones: watchZones(m),
     },
   };
 }

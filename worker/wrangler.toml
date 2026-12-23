@@ -4,6 +4,8 @@ name = "tracker-garmin-sync"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 workers_dev = true
+# Keine zusätzlichen Vorschau-Adressen je Version: nur eine öffentliche Adresse
+preview_urls = false
 
 [vars]
 # Nur diese Adresse darf den Worker aus dem Browser aufrufen (Adresse der App, ohne Pfad)

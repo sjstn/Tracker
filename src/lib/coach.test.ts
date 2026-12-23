@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { boundsFromMax } from "./hrZones";
 import type { Exercise, LoggedSet, PlanDay, Run, RunPlan, TrainingRef, WorkoutSession } from "../db/types";
 import {
   actualWeek, coachHints, coachTargets, dismissHint, emptyTotals, FOCUS_TARGETS, planInput, planSeconds, pruneDismissed, refTotals, runIntensity,
@@ -29,7 +30,7 @@ const session = (day: string): WorkoutSession => ({ routineId: 1, routineName: "
 const empty: TrainingRef[][] = [[], [], [], [], [], [], []];
 
 const snap = (o: Partial<CoachSnapshot> = {}): CoachSnapshot => ({
-  maxHr: 190, exercises,
+  zones: boundsFromMax(190), exercises,
   routines: [{ id: 1, name: "Push", order: 0 }],
   routineExercises: [{ id: 10, routineId: 1, exerciseId: 1, order: 0 }, { id: 11, routineId: 1, exerciseId: 3, order: 1 }],
   setTemplates: [
@@ -62,12 +63,12 @@ describe("coachTargets", () => {
 
 describe("runIntensity", () => {
   it("Intervalle hart, Puls unter Zone 3 locker, sonst gemerkte Zone, dann Zone der Art", () => {
-    expect(runIntensity(run({ intervals: [{ km: 1, seconds: 240 }], avgHr: 120 }), 190, [])).toBe("hard");
-    expect(runIntensity(run({ avgHr: 132 }), 190, [])).toBe("easy"); // Zone 3 ab 133
-    expect(runIntensity(run({ avgHr: 133 }), 190, [])).toBe("hard");
+    expect(runIntensity(run({ intervals: [{ km: 1, seconds: 240 }], avgHr: 120 }), boundsFromMax(190), [])).toBe("hard");
+    expect(runIntensity(run({ avgHr: 132 }), boundsFromMax(190), [])).toBe("easy"); // Zone 3 ab 133
+    expect(runIntensity(run({ avgHr: 133 }), boundsFromMax(190), [])).toBe("hard");
     expect(runIntensity(run({ avgHr: 150, hrZone: 2 }), null, [])).toBe("easy");
-    expect(runIntensity(run({ runPlanId: 1 }), 190, [plan({ hrZone: 4 })])).toBe("hard");
-    expect(runIntensity(run({}), 190, [])).toBe("unknown");
+    expect(runIntensity(run({ runPlanId: 1 }), boundsFromMax(190), [plan({ hrZone: 4 })])).toBe("hard");
+    expect(runIntensity(run({}), boundsFromMax(190), [])).toBe("unknown");
   });
 });
 

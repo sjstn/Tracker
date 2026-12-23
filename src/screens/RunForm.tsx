@@ -6,7 +6,7 @@ import { findItem } from "../db/schedule";
 import type { Run, RunPlan, Sport, SwimStyle } from "../db/types";
 import { IntervalList, PauseFields } from "../components/IntervalList";
 import { Button, Card, Empty, Field, Header, Input, NumberInput, Segments, Select, toast } from "../components/ui";
-import { useMaxHr } from "../components/useMaxHr";
+import { useZones } from "../components/useZones";
 import { compareRuns, describeGuidance, guidance, lastComparable, raisedHint } from "../lib/endurance";
 import { clock, fmtInput, fmtMinutes, fmtPace, isoDate, niceDate, num } from "../lib/format";
 import { NO_ZONES_HINT, zoneCheck, zoneRange } from "../lib/hrZones";
@@ -32,7 +32,7 @@ export function RunForm({ id, itemId, planId }: { id?: number; itemId?: string; 
   }, [itemId, existing?.runPlanId]);
   const runs = useLiveQuery(() => db.runs.toArray(), []);
   const plans = useLiveQuery(() => db.runPlans.orderBy("order").toArray(), []);
-  const maxHr = useMaxHr();
+  const zones = useZones();
 
   // Zwischenstand eines angefangenen Intervall-Eintrags
   const [draft, setDraft] = useState(() => (id ? null : loadRunDraft(draftKey, isoDate())));
@@ -120,7 +120,7 @@ export function RunForm({ id, itemId, planId }: { id?: number; itemId?: string; 
   // Zonen-Grenzen: beim Bearbeiten die gespeicherten, sonst die aktuellen aus dem Profil
   const range = id
     ? existing?.hrZone && existing.hrZoneMin !== null && existing.hrZoneMax !== null ? { zone: existing.hrZone, min: existing.hrZoneMin, max: existing.hrZoneMax } : null
-    : plan?.hrZone && maxHr ? zoneRange(maxHr, plan.hrZone) : null;
+    : plan?.hrZone && zones ? zoneRange(zones, plan.hrZone) : null;
   const zone = range && avgHr ? zoneCheck(avgHr, range.min, range.max) : null;
   const check = plan && km > 0 && seconds > 0 ? checkRun(plan, km, seconds) : null;
   const diff = last && km > 0 && seconds > 0 ? compareRuns(sport, last, km, seconds, avgHr) : null;
@@ -175,9 +175,9 @@ export function RunForm({ id, itemId, planId }: { id?: number; itemId?: string; 
           <span className="block text-xs font-medium text-soft">
             {id ? "Geplant war" : fixedPlan ? (!planned.date || planned.date === isoDate() ? "Heute geplant" : `Geplant am ${niceDate(planned.date)}`) : "Ziel"}
           </span>
-          <span className="mt-0.5 block text-lg font-semibold tracking-tight">{describeTarget(plan, maxHr)}</span>
+          <span className="mt-0.5 block text-lg font-semibold tracking-tight">{describeTarget(plan, zones)}</span>
           {raised && <span className="block text-sm text-ok">Gesteigert: {raised}</span>}
-          {plan.hrZone && maxHr === null && <span className="mt-1 block text-sm text-soft">{NO_ZONES_HINT}</span>}
+          {plan.hrZone && zones === null && <span className="mt-1 block text-sm text-soft">{NO_ZONES_HINT}</span>}
           {orient && lastWithHr && <span className="mt-1 block text-sm text-soft">{describeGuidance(sport, orient, lastWithHr)}</span>}
         </Card>
       )}

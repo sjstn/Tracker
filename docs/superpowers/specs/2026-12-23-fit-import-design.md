@@ -62,3 +62,12 @@ Der Nutzer hat ausdrücklich gewollt, dass die App für den täglichen Abgleich 
   - Der Import lädt die Dateien über den Worker und läuft durch dieselbe Vorschau wie der Datei-Import.
   - Nach dem Speichern werden die Kennungen als gesehen gemerkt.
 - **Einrichtung:** `worker/README.md`.
+
+## Pulszonen der Uhr (Nachtrag)
+
+Test mit echten Dateien (Forerunner, Laufband und Indoor-Rad): Die Uhr rechnet die Zonen nach Laktatschwelle (Schwelle 185, Max 208), die App bisher in % der Max-HF. Ein Lauf mit Ø 138 wäre so Zone 3 statt Zone 2 geworden.
+
+- Jede .fit-Datei hat `time_in_zone` zur Session mit `hrZoneHighBoundary` (sechs Grenzen: unter Z1, Z1–Z5) und `timeInHrZone`. Der Import nimmt diese Grenzen und Sekunden zuerst; „unter Zone 1“ zählt zu Zone 1.
+- Die App merkt sich die Grenzen der neuesten importierten Aktivität (`settings.watchZones`, ältere Dateien überschreiben nicht). Sie gelten überall: Zonen unter „Ich“, Zielbereich der Arten, gespeicherte Grenzen neuer Einheiten, Coach (locker/hart), Import ohne Zonen in der Datei.
+- Unter „Ich“ lässt sich auf „aus der Max-HF berechnen“ umschalten (`zoneSource`). Ohne Uhr-Zonen gilt wie bisher Max-HF, sonst Alter.
+- Schon gespeicherte Einheiten behalten ihre Grenzen.

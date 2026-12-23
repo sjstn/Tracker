@@ -33,7 +33,7 @@ describe("weekStreak", () => {
 
 describe("streaks", () => {
   const snap = (sessions: WorkoutSession[], runs: Run[]): CoachSnapshot => ({
-    maxHr: null, exercises: [], routines: [], routineExercises: [], setTemplates: [], runPlans: [], sessions, sets: [], runs, planDays: [],
+    zones: null, exercises: [], routines: [], routineExercises: [], setTemplates: [], runPlans: [], sessions, sets: [], runs, planDays: [],
     template: [[], [], [], [], [], [], []],
   });
   it("aktive Wochen und Wochen im Ziel (150 min, 2× Kraft)", () => {

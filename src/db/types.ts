@@ -112,6 +112,10 @@ export interface Settings extends ProgressionFields {
   coachDismissed: CoachDismissal[];
   /** Montag der Woche, deren Rückblick am Montag weggetippt wurde */
   coachRecapSeen: string | null;
+  /** Pulszonen der Uhr aus dem neuesten Garmin-Import: sechs Grenzen und Tag der Aktivität */
+  watchZones: { bounds: number[]; date: string } | null;
+  /** watch = Zonen der Uhr nutzen, sobald es welche gibt; max = immer aus der Max-HF */
+  zoneSource: "watch" | "max";
 }
 
 /** Richtwerte des Coaches je Woche. Minuten, Prozent locker, Anzahl Einheiten, Arbeitssätze je Muskelgruppe. */

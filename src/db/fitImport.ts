@@ -1,10 +1,9 @@
-import { db, getSettings, normalizeRun, type AppDB } from "./db";
+import { db, getSettings, normalizeRun, saveSettings, type AppDB } from "./db";
 import { saveRun } from "./repo";
 import type { PlanDay, Run } from "./types";
 import { addDays } from "../lib/days";
 import { findExisting, matchPlan, recognize, type FitActivity, type PlanMatch, type Recognized } from "../lib/fitAnalysis";
-import { effectiveMaxHr } from "../lib/hrZones";
-import { currentAge } from "../lib/profile";
+import { settingsZones, type ZoneBounds } from "../lib/hrZones";
 
 export type ImportAction = "new" | "merge" | "skip";
 
@@ -26,16 +25,16 @@ export function openItemFor(planDays: PlanDay[], date: string, runPlanId: number
 }
 
 /** Vorschau: erkennen, Art zuordnen, Doppelte finden. Älteste zuerst; jeder Termin wird höchstens einmal vergeben. */
-export async function prepareImport(activities: FitActivity[], database: AppDB = db): Promise<{ rows: ImportRow[]; maxHr: number | null; planDays: PlanDay[] }> {
+export async function prepareImport(activities: FitActivity[], database: AppDB = db): Promise<{ rows: ImportRow[]; zones: ZoneBounds | null; planDays: PlanDay[] }> {
   const [settings, plans, planDays, runs] = await Promise.all([getSettings(database), database.runPlans.toArray(), database.planDays.toArray(), database.runs.toArray()]);
-  const maxHr = effectiveMaxHr(settings.maxHr, currentAge(settings))?.value ?? null;
+  const zones = settingsZones(settings);
   const seen = new Set<string>();
   const taken = new Set<string>();
   const rows: ImportRow[] = [];
   for (const activity of [...activities].sort((a, b) => a.start.localeCompare(b.start))) {
     if (seen.has(activity.key)) continue;
     seen.add(activity.key);
-    const rec = recognize(activity, maxHr);
+    const rec = recognize(activity, zones);
     const existing = findExisting(activity, runs);
     const match = matchPlan(activity, rec, plans, planDays, taken);
     // Ergänzen übernimmt Art und Termin des vorhandenen Eintrags
@@ -48,7 +47,7 @@ export async function prepareImport(activities: FitActivity[], database: AppDB =
       planItemId: merge ? null : match.planItemId,
     });
   }
-  return { rows, maxHr, planDays };
+  return { rows, zones, planDays };
 }
 
 /** Felder aus der Datei; bei Intervallen sind km und Zeit die Summe der Einheiten (wie beim Eintragen von Hand). */
@@ -65,8 +64,18 @@ function runFields(row: ImportRow) {
   };
 }
 
+/** Zonen der Uhr aus der neuesten Aktivität merken; ältere Dateien überschreiben neuere Zonen nicht. */
+export async function rememberWatchZones(activities: FitActivity[], database: AppDB = db): Promise<void> {
+  const latest = activities.filter((a) => a.watchZones).sort((a, b) => b.start.localeCompare(a.start))[0];
+  if (!latest) return;
+  const current = (await getSettings(database)).watchZones;
+  if (current && current.date > latest.date) return;
+  await saveSettings({ watchZones: { bounds: latest.watchZones!.bounds, date: latest.date } }, database);
+}
+
 /** Anlegen bzw. ergänzen, älteste zuerst. Gesteigert wird nur durch Einheiten der letzten 7 Tage, damit alte Läufe das Ziel nicht hochtreiben. */
 export async function applyImport(rows: ImportRow[], today: string, database: AppDB = db): Promise<{ created: number; merged: number }> {
+  await rememberWatchZones(rows.map((r) => r.activity), database);
   let created = 0, merged = 0;
   const recent = addDays(today, -7);
   for (const row of rows) {

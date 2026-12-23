@@ -5,8 +5,9 @@ import type { PlanDay, Run, RunPlan } from "../db/types";
 import { parseFit } from "./fit";
 import { detectIntervals, detectZone, findExisting, matchPlan, recognize, zoneSeconds, type FitActivity, type FitLap } from "./fitAnalysis";
 import { expandArchive } from "./fitFiles";
+import { boundsFromMax } from "./hrZones";
 
-const MAX = 190; // Zone 2: 114–133, Zone 3 ab 133, Zone 4 ab 152
+const MAX = boundsFromMax(190); // Zone 2: 114–133, Zone 3 ab 133, Zone 4 ab 152
 const START = new Date("2026-12-20T08:00:00Z");
 
 interface Spec {
@@ -16,6 +17,7 @@ interface Spec {
   laps?: { seconds: number; meters: number; intensity?: string }[];
   lengths?: { seconds: number; stroke: string; type?: string }[];
   poolLength?: number;
+  tiz?: { bounds: number[]; seconds?: number[] };
 }
 
 function encode(s: Spec): Uint8Array {
@@ -34,6 +36,9 @@ function encode(s: Spec): Uint8Array {
     e.onMesg(Profile.MesgNum.LENGTH, { timestamp: new Date(START.getTime() + (t + l.seconds) * 1000), startTime: new Date(START.getTime() + t * 1000), totalTimerTime: l.seconds, totalElapsedTime: l.seconds, swimStroke: l.stroke, lengthType: l.type ?? "active" });
     t += l.seconds;
   }
+  if (s.tiz) e.onMesg(Profile.MesgNum.TIME_IN_ZONE, {
+    timestamp: START, referenceMesg: "session", referenceIndex: 0, hrZoneHighBoundary: s.tiz.bounds, timeInHrZone: s.tiz.seconds, hrCalcType: "percentLthr",
+  });
   e.onMesg(Profile.MesgNum.SESSION, {
     timestamp: new Date(START.getTime() + s.seconds * 1000), startTime: START, sport: s.sport ?? "running", subSport: s.subSport ?? "generic",
     totalTimerTime: s.seconds, totalElapsedTime: s.seconds, totalDistance: s.meters, avgHeartRate: s.avgHr, poolLength: s.poolLength,
@@ -133,6 +138,20 @@ describe("recognize und findExisting", () => {
     expect(r.zone).toBe(2);
     expect(r.easyPercent).toBe(80);
     expect(recognize(a, null)).toMatchObject({ zone: null, zoneSeconds: null, easyPercent: null });
+  });
+  it("Zonen der Uhr gehen vor (Forerunner nach Laktatschwelle): Puls 138 ist Zone 2, nicht Zone 3", () => {
+    const bounds = [104, 124, 144, 165, 185, 208];
+    const a = parsed({ seconds: 3489, meters: 5640, avgHr: 138, hr: () => 138, tiz: { bounds, seconds: [2, 220, 2634, 634, 0, 0] } });
+    expect(a.watchZones).toEqual({ bounds, seconds: [222, 2634, 634, 0, 0] });
+    expect(recognize({ ...a, watchZones: null }, MAX).zone).toBe(3);
+    expect(recognize(a, MAX)).toMatchObject({ zone: 2, watchZones: true, zoneSeconds: [222, 2634, 634, 0, 0], easyPercent: 82 });
+    // Auch ohne Max-HF in der App
+    expect(recognize(a, null).zone).toBe(2);
+    // Ohne Sekunden der Uhr: aus der Pulskurve mit den Grenzen der Uhr
+    const b = parsed({ seconds: 1800, meters: 0, hr: () => 130, tiz: { bounds } });
+    expect(recognize(b, null)).toMatchObject({ zone: 2, easyPercent: 100 });
+    // Unsinnige Grenzen werden ignoriert
+    expect(parsed({ seconds: 1800, meters: 0, hr: () => 130, tiz: { bounds: [150, 140, 130, 120, 110, 100] } }).watchZones).toBeNull();
   });
   it("schon importiert oder von Hand eingetragen", () => {
     const run = (o: Partial<Run>): Run => ({ id: 1, date: "2026-12-20", km: 7.5, seconds: 2650, note: null, sport: "run", avgHr: null, swimStyle: null, poolLength: null, laps: null, hrZone: null, hrZoneMin: null, hrZoneMax: null, ...o });

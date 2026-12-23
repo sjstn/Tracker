@@ -3,8 +3,7 @@ import type { DraftExercise, DraftSet, LoggedSet, RoutineExercise, Run, SetTempl
 import { openItemToday, removeRefEverywhere, setItemStatus } from "./schedule";
 import { isoDate, parseDay } from "../lib/format";
 import { nextTarget } from "../lib/endurance";
-import { effectiveMaxHr, zoneCheck, zoneRange } from "../lib/hrZones";
-import { currentAge } from "../lib/profile";
+import { settingsZones, zoneCheck, zoneRange } from "../lib/hrZones";
 import { progressionDefaults, resolveProgression, suggestWorkingSet, warmupWeight } from "../lib/progression";
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()));
@@ -188,8 +187,8 @@ export async function saveRun(input: RunInput, id?: number, database: AppDB = db
     } else {
       const plan = run.runPlanId ? await database.runPlans.get(run.runPlanId) : undefined;
       const settings = await getSettings(database);
-      const max = effectiveMaxHr(settings.maxHr, currentAge(settings));
-      const range = plan?.hrZone && max ? zoneRange(max.value, plan.hrZone) : null;
+      const zones = settingsZones(settings);
+      const range = plan?.hrZone && zones ? zoneRange(zones, plan.hrZone) : null;
       const saved: Omit<Run, "id"> = { ...run, hrZone: range?.zone ?? null, hrZoneMin: range?.min ?? null, hrZoneMax: range?.max ?? null };
       runId = (await database.runs.add(saved)) as number;
       if (plan && opts.progress !== false) {
