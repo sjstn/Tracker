@@ -73,7 +73,11 @@ export function EnduranceOverview() {
 
 export function EnduranceDetail({ id }: { id: number }) {
   const plan = useLiveQuery(async () => (await db.runPlans.get(id)) ?? null, [id]);
-  const runs = useLiveQuery(() => db.runs.filter((r) => r.runPlanId === id).toArray(), [id]);
+  // Alle Einheiten der Sportart: Der Verlauf kann zwischen „nur diese Art“ und allen umschalten
+  const runs = useLiveQuery(async () => {
+    const p = await db.runPlans.get(id);
+    return p ? db.runs.filter((r) => r.sport === p.sport).toArray() : [];
+  }, [id]);
   const zones = useZones();
   if (plan === undefined || !runs) return null;
   if (!plan) return <div><Header title="Ausdauer-Art" onBack={() => back("endurance")} /><Empty>Diese Ausdauer-Art gibt es nicht mehr.</Empty></div>;
@@ -87,7 +91,7 @@ export function EnduranceDetail({ id }: { id: number }) {
         </span>
         <Button className="min-h-10" onClick={() => navigate(`runplan/${id}`)}>Ändern</Button>
       </Card>
-      {runs.length ? (
+      {runs.some((r) => r.runPlanId === id) ? (
         <>
           <EnduranceHistory plan={plan} runs={runs} zones={zones ?? null} />
           <Section title="Alle Einheiten"><HistoryList runPlanId={id} empty={null} /></Section>
