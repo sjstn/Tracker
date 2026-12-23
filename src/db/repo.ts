@@ -1,5 +1,5 @@
-import { db, getSettings, normalizeRun, normalizeRunPlan, type AppDB } from "./db";
-import type { DraftExercise, DraftSet, LoggedSet, RoutineExercise, Run, SetTemplate, Settings, WorkoutDraft } from "./types";
+import { db, getSettings, saveSettings, normalizeRun, normalizeRunPlan, type AppDB } from "./db";
+import type { DraftExercise, DraftSet, LoggedSet, RoutineExercise, Run, SetTemplate, WorkoutDraft } from "./types";
 import { openItemToday, removeRefEverywhere, setItemStatus } from "./schedule";
 import { isoDate, parseDay } from "../lib/format";
 import { nextTarget } from "../lib/endurance";
@@ -240,15 +240,10 @@ export async function importBackup(text: string, database: AppDB = db) {
     const exported = new Date(parsed.exportedAt ?? NaN);
     if (!Number.isNaN(exported.getTime())) {
       const day = isoDate(exported), today = isoDate();
-      await putBackupDays({ lastBackupOn: day > today ? today : day, backupSnoozedOn: null }, database);
+      await saveSettings({ lastBackupOn: day > today ? today : day, backupSnoozedOn: null }, database);
     }
   });
 }
 
-async function putBackupDays(patch: Partial<Pick<Settings, "lastBackupOn" | "backupSnoozedOn">>, database: AppDB) {
-  await database.transaction("rw", database.settings, async () => {
-    await database.settings.put({ ...(await getSettings(database)), ...patch });
-  });
-}
-export const markBackupSaved = (today = isoDate(), database: AppDB = db) => putBackupDays({ lastBackupOn: today, backupSnoozedOn: null }, database);
-export const snoozeBackup = (today = isoDate(), database: AppDB = db) => putBackupDays({ backupSnoozedOn: today }, database);
+export const markBackupSaved = (today = isoDate(), database: AppDB = db) => saveSettings({ lastBackupOn: today, backupSnoozedOn: null }, database);
+export const snoozeBackup = (today = isoDate(), database: AppDB = db) => saveSettings({ backupSnoozedOn: today }, database);

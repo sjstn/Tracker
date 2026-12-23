@@ -1,7 +1,7 @@
 // src/db/setup.ts
-import { db, getSettings, RUN_PLAN_FIELD_DEFAULTS, type AppDB } from "./db";
+import { db, getSettings, saveSettings, RUN_PLAN_FIELD_DEFAULTS, type AppDB } from "./db";
 import { saveWeekSetup } from "./schedule";
-import type { Focus, ProgressionFields, Routine, RunPlan, Settings, ShiftMode } from "./types";
+import type { Focus, ProgressionFields, Routine, RunPlan, ShiftMode } from "./types";
 import { progressionReset } from "../lib/endurance";
 import { isoDate } from "../lib/format";
 import { progressionDefaults } from "../lib/progression";
@@ -96,11 +96,6 @@ export async function isAppEmpty(database: AppDB = db): Promise<boolean> {
   return !(await getSettings(database)).weekTemplate.some((d) => d.length > 0);
 }
 
-async function patchSettings(patch: Partial<Settings>, database: AppDB) {
-  await database.transaction("rw", database.settings, async () => {
-    await database.settings.put({ ...(await getSettings(database)), ...patch });
-  });
-}
-export const markSetupSeen = (database: AppDB = db) => patchSettings({ setupSeen: true }, database);
-export const markTourSeen = (database: AppDB = db) => patchSettings({ tourSeen: true }, database);
-export const hideWeekCard = (database: AppDB = db) => patchSettings({ weekCardHidden: true }, database);
+export const markSetupSeen = (database: AppDB = db) => saveSettings({ setupSeen: true }, database);
+export const markTourSeen = (database: AppDB = db) => saveSettings({ tourSeen: true }, database);
+export const hideWeekCard = (database: AppDB = db) => saveSettings({ weekCardHidden: true }, database);

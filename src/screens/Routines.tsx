@@ -209,7 +209,7 @@ function RoutineExerciseCard({ re, name, tpls, settings, open, onToggle, onUp, o
           </div>
 
           <h3 className="mb-2 mt-5 text-sm font-medium text-soft">Progression für diese Übung</h3>
-          <p className="mb-2 text-xs text-soft">Leere Felder übernehmen deine Standardwerte aus „Ich“. Werte an einem einzelnen Satz haben Vorrang.</p>
+          <p className="mb-2 text-xs text-soft">Leere Felder übernehmen die Werte aus „Ich“ → „Trainingsregeln“. Werte an einem einzelnen Satz haben Vorrang.</p>
           <div className="flex items-center gap-1.5">
             <BufferedNumber ariaLabel="Wiederholungen von" value={re.repTargetMin ?? null} placeholder={String(settings.repTargetMin)} decimal={false}
               onCommit={(v) => setOverride({ repTargetMin: v ?? undefined })} />

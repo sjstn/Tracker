@@ -139,6 +139,13 @@ export async function getSettings(database: AppDB = db): Promise<Settings> {
   return s;
 }
 
+/** Einzelne Einstellungen ändern, immer auf dem frischen Stand: Sonst überschreibt ein schnelles zweites Feld das erste. */
+export async function saveSettings(patch: Partial<Settings>, database: AppDB = db) {
+  await database.transaction("rw", database.settings, async () => {
+    await database.settings.put({ ...(await getSettings(database)), ...patch });
+  });
+}
+
 /** Bittet den Browser, die Daten nicht automatisch zu löschen (wichtig auf iOS). */
 export async function requestPersistence(): Promise<boolean> {
   try {
