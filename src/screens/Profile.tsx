@@ -10,11 +10,14 @@ import { effectiveMaxHr, NO_ZONES_HINT, zoneRanges } from "../lib/hrZones";
 import { ageFromBirthDate, birthYearFromAge, currentAge } from "../lib/profile";
 import { navigate } from "../lib/router";
 import { BufferedNumber, BufferedText } from "./Routines";
+import { useGoals } from "./Goals";
 
 export function Profile() {
   const settings = useLiveQuery(() => getSettings(), []);
   const weights = useLiveQuery(() => db.bodyweight.orderBy("recordedAt").toArray(), []);
   const running = useLiveQuery(async () => !!(await db.drafts.get("current")), []);
+  const goals = useGoals(isoDate());
+  const goalCount = goals && { open: goals.open.length, done: goals.done.length };
   const [w, setW] = useState("");
 
   if (!settings || !weights) return null;
@@ -113,10 +116,17 @@ export function Profile() {
         </Card>
       </Section>
 
+      <Section title="Ziele">
+        <Card>
+          <ul>{link("Meine Ziele", goalCount ? (goalCount.open ? `${goalCount.open} offen${goalCount.done ? `, ${goalCount.done} erreicht` : ""}` : "Z. B. 5 km unter 25 min oder 100 kg Bankdrücken") : "", () => navigate("goals"))}</ul>
+        </Card>
+      </Section>
+
       <Section title="Einstellungen">
         <Card>
           <ul className="divide-y divide-line">
             {link("Trainingsregeln", `${settings.repTargetMin}–${settings.repTargetMax} Wdh., Pause ${settings.restSeconds ? `${settings.restSeconds} s` : "aus"}`, () => navigate("settings/training"))}
+            {link("Coach", settings.coachEnabled ? "Richtwerte für die Woche, Hinweise" : "Ausgeschaltet", () => navigate("settings/coach"))}
             {link("Darstellung", `${ACCENTS.find(([k]) => k === settings.accent)?.[1] ?? ""}, ${THEMES.find(([k]) => k === settings.theme)?.[1] ?? ""}`, () => navigate("settings/look"))}
             {link("Daten und Sicherung", `Letzte Sicherung: ${backupAge(settings.lastBackupOn, isoDate())}`, () => navigate("settings/data"))}
             {link("Einrichtung wiederholen", running ? "Geht, sobald das laufende Training beendet ist" : "Größe, Regeln und Woche Schritt für Schritt", () => navigate("setup"), running)}

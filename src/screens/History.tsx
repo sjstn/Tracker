@@ -96,12 +96,13 @@ function Row({ item }: { item: Item }) {
   );
 }
 
-/** `runPlanId`: nur Einheiten dieser Ausdauer-Art. */
-export function HistoryList({ limit, runPlanId, empty }: { limit?: number; runPlanId?: number; empty: ReactNode }) {
+/** `runPlanId`: nur Einheiten dieser Ausdauer-Art; `day`: nur Einträge dieses Tages. */
+export function HistoryList({ limit, runPlanId, day, empty }: { limit?: number; runPlanId?: number; day?: string; empty: ReactNode }) {
   const items = useLiveQuery(async () => {
-    const list = await loadItems(limit);
+    const list = await loadItems(day ? undefined : limit);
+    if (day) return list.filter((i) => i.day === day);
     return runPlanId ? list.filter((i) => i.kind === "run" && i.runPlanId === runPlanId) : list;
-  }, [limit, runPlanId]);
+  }, [limit, runPlanId, day]);
   if (!items) return null;
   if (!items.length) return <>{empty}</>;
   return <Card><ul className="divide-y divide-line">{items.map((i) => <Row key={i.kind + i.id} item={i} />)}</ul></Card>;

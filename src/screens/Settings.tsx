@@ -3,7 +3,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { db, DEFAULT_SETTINGS, getSettings, requestPersistence, saveSettings } from "../db/db";
 import { importBackup } from "../db/repo";
 import { clearPlanUndo, ensureHorizon } from "../db/schedule";
-import type { Settings } from "../db/types";
+import type { CoachTargets, Settings } from "../db/types";
+import { coachTargets, FOCUS_TARGETS } from "../lib/coach";
 import { Button, Card, Empty, Field, Header, Select, toast } from "../components/ui";
 import { saveBackupFile } from "../components/saveBackupFile";
 import { ACCENTS, THEMES } from "../lib/appearance";
@@ -20,6 +21,7 @@ export function SettingsPage({ page }: { page?: string }) {
   if (page === "look") return <Page title="Darstellung"><Look settings={settings} /></Page>;
   if (page === "training") return <Page title="Trainingsregeln"><TrainingRules settings={settings} /></Page>;
   if (page === "data") return <Page title="Daten und Sicherung"><Backup /></Page>;
+  if (page === "coach") return <Page title="Coach"><CoachSettings settings={settings} /></Page>;
   return <Page title="Einstellungen"><Empty>Diese Seite gibt es nicht.</Empty></Page>;
 }
 
@@ -94,6 +96,67 @@ function TrainingRules({ settings }: { settings: Settings }) {
           <span className="text-sm text-soft">Sek., 0 = aus</span>
         </div>
       </Card>
+    </>
+  );
+}
+
+const TARGET_ROWS: [keyof CoachTargets, string, string][] = [
+  ["enduranceMin", "Ausdauer", "min pro Woche"],
+  ["easyShare", "Davon locker", "% mindestens"],
+  ["strengthMin", "Kraft ab", "Einheiten"],
+  ["strengthMax", "Kraft bis", "Einheiten"],
+  ["bigSetsMin", "Große Gruppen ab", "Sätze"],
+  ["bigSetsMax", "Große Gruppen bis", "Sätze"],
+  ["smallSetsMin", "Arme, Bauch ab", "Sätze"],
+  ["smallSetsMax", "Arme, Bauch bis", "Sätze"],
+  ["restDaysMin", "Ruhetage ab", "Tage"],
+];
+const FOCUS_LABEL = { gym: "Gym", hybrid: "Hybrid", cardio: "Cardio" } as const;
+
+function CoachSettings({ settings }: { settings: Settings }) {
+  const t = coachTargets(settings);
+  const base = FOCUS_TARGETS[settings.focus];
+  const own = Object.keys(settings.coachTargets).length > 0;
+  const setTarget = (k: keyof CoachTargets, v: number | null) => {
+    const pairs: [keyof CoachTargets, keyof CoachTargets][] = [["strengthMin", "strengthMax"], ["bigSetsMin", "bigSetsMax"], ["smallSetsMin", "smallSetsMax"]];
+    const value = v ?? base[k];
+    const pair = pairs.find((p) => p.includes(k));
+    if (pair && (k === pair[0] ? value > t[pair[1]] : value < t[pair[0]])) { toast("Der untere Wert darf nicht über dem oberen liegen."); return; }
+    if (value > (k === "enduranceMin" ? 3000 : k === "restDaysMin" ? 7 : 100)) { toast("Dieser Wert ist zu hoch."); return; }
+    const next = { ...settings.coachTargets };
+    if (v === null || v === base[k]) delete next[k];
+    else next[k] = Math.max(0, Math.round(v));
+    saveSettings({ coachTargets: next });
+  };
+  return (
+    <>
+      <p className="mb-3 text-sm text-soft">Der Coach schaut auf deine Woche und deine Musterwoche und sagt, wenn etwas zu viel wird oder zu kurz kommt. Jeden Hinweis kannst du wegtippen.</p>
+      <Card className="flex items-center justify-between gap-3 p-4">
+        <span className="text-sm font-medium">Coach anzeigen</span>
+        <button type="button" role="switch" aria-checked={settings.coachEnabled} onClick={() => saveSettings({ coachEnabled: !settings.coachEnabled })}
+          className={`relative h-7 w-12 rounded-full transition ${settings.coachEnabled ? "bg-plate" : "bg-line"}`}>
+          <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${settings.coachEnabled ? "left-[1.375rem]" : "left-0.5"}`} />
+        </button>
+      </Card>
+
+      <h2 className="mt-6 mb-2 text-base font-semibold">Richtwerte pro Woche</h2>
+      <p className="mb-3 text-sm text-soft">Vorbelegt für deinen Fokus „{FOCUS_LABEL[settings.focus]}“. Große Gruppen sind Brust, Rücken, Beine und Schultern; gezählt werden Arbeitssätze.</p>
+      <Card className="grid gap-3 p-4">
+        {TARGET_ROWS.map(([k, label, unit]) => (
+          <div key={k} className="flex items-center gap-2">
+            <span className="w-36 shrink-0 text-sm">{label}</span>
+            <BufferedNumber ariaLabel={`${label} (${unit})`} decimal={false} value={t[k]} onCommit={(v) => setTarget(k, v)} />
+            <span className="text-sm text-soft">{unit}</span>
+          </div>
+        ))}
+      </Card>
+      {own && <Button className="mt-3 w-full" onClick={() => saveSettings({ coachTargets: {} })}>Auf Standard für „{FOCUS_LABEL[settings.focus]}“ zurücksetzen</Button>}
+
+      {settings.coachDismissed.length > 0 && (
+        <Button className="mt-3 w-full" onClick={() => { saveSettings({ coachDismissed: [] }); toast("Hinweise werden wieder gezeigt"); }}>
+          Ausgeblendete Hinweise wieder zeigen ({settings.coachDismissed.length})
+        </Button>
+      )}
     </>
   );
 }

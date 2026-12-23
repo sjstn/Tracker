@@ -14,7 +14,7 @@ export function weekRange(earliest: string | null, today: string): string[] {
 }
 
 // Feste Kürzel: toLocaleDateString liefert je nach Umgebung "Dez" oder "Dez."
-const MONTHS = ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."];
+export const MONTHS = ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."];
 const month = (iso: string) => MONTHS[parseDay(iso).getMonth()];
 const dayNum = (iso: string) => parseDay(iso).getDate();
 

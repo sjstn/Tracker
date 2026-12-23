@@ -78,9 +78,18 @@ describe("Datenbank", () => {
 
   it("Sicherung lässt sich exportieren und wieder einspielen", async () => {
     await db.runs.add({ ...RUN_FIELD_DEFAULTS, date: "2026-10-01", km: 5, seconds: 1500, note: null });
+    await db.goals.add({ kind: "time", exerciseId: null, sport: "run", km: 5, seconds: 1500, weight: null, reps: null, startValue: null, createdOn: "2026-12-23", deadline: null });
     const json = await exportBackup(db);
     await db.runs.clear();
+    await db.goals.clear();
     await importBackup(json, db);
+    expect(await db.runs.count()).toBe(1);
+    expect(await db.goals.count()).toBe(1);
+    // Ältere Sicherung ohne Ziele: Ziele werden geleert, der Rest kommt rein
+    const old = JSON.parse(json);
+    delete old.data.goals;
+    await importBackup(JSON.stringify(old), db);
+    expect(await db.goals.count()).toBe(0);
     expect(await db.runs.count()).toBe(1);
     await expect(importBackup("{}", db)).rejects.toThrow();
   });

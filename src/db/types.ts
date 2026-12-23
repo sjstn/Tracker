@@ -105,7 +105,30 @@ export interface Settings extends ProgressionFields {
   lastBackupOn: string | null;
   /** Tag, an dem die Sicherungs-Erinnerung weggetippt wurde */
   backupSnoozedOn: string | null;
+  /** Coach: Wochenbilanz und Hinweise */
+  coachEnabled: boolean;
+  /** Eigene Richtwerte; was fehlt, kommt aus dem Fokus */
+  coachTargets: Partial<CoachTargets>;
+  coachDismissed: CoachDismissal[];
+  /** Montag der Woche, deren Rückblick am Montag weggetippt wurde */
+  coachRecapSeen: string | null;
 }
+
+/** Richtwerte des Coaches je Woche. Minuten, Prozent locker, Anzahl Einheiten, Arbeitssätze je Muskelgruppe. */
+export interface CoachTargets {
+  enduranceMin: number;
+  easyShare: number;
+  strengthMin: number;
+  strengthMax: number;
+  bigSetsMin: number;
+  bigSetsMax: number;
+  smallSetsMin: number;
+  smallSetsMax: number;
+  restDaysMin: number;
+}
+
+/** Weggetippter Hinweis: `week` = nur diese Woche (Montag), `planValue` = solange die Musterwoche diesen Wert hat. */
+export interface CoachDismissal { key: string; week?: string; planValue?: number }
 
 export interface Exercise {
   id?: number;
@@ -229,4 +252,27 @@ export interface WorkoutDraft {
   planItemId?: string | null;
   /** Nachtrag für einen vergangenen Tag (YYYY-MM-DD) */
   performedOn?: string | null;
+}
+
+/* ---------- Ziele ---------- */
+/** lift: Gewicht × Wdh. bei einer Übung; time: Distanz unter einer Zeit; distance: Distanz am Stück; bodyweight: Körpergewicht */
+export type GoalKind = "lift" | "time" | "distance" | "bodyweight";
+export interface Goal {
+  id?: number;
+  kind: GoalKind;
+  exerciseId: number | null;
+  sport: Sport | null;
+  /** time: Strecke, distance: Ziel-Distanz (km, auch beim Schwimmen) */
+  km: number | null;
+  /** time: Zielzeit in Sekunden */
+  seconds: number | null;
+  /** lift und bodyweight: kg */
+  weight: number | null;
+  /** lift: Wiederholungen, mindestens 1 */
+  reps: number | null;
+  /** Stand beim Anlegen, Startpunkt des Balkens (kg, Sekunden oder km); null = noch nichts da */
+  startValue: number | null;
+  createdOn: string;
+  /** Optionales Zieldatum YYYY-MM-DD */
+  deadline: string | null;
 }

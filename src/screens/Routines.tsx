@@ -8,6 +8,7 @@ import { refInUse } from "../db/schedule";
 import type { RoutineExercise, SetTemplate, Settings } from "../db/types";
 import { ExercisePicker } from "../components/ExercisePicker";
 import { WeekTemplateEditor } from "../components/plan/WeekTemplateEditor";
+import { PlanCheckCard } from "../components/coach/CoachCard";
 import { Button, Empty, Header, Input, NumberInput, PageTabs, Select, toast } from "../components/ui";
 import { fmtInput, num } from "../lib/format";
 import { back, navigate } from "../lib/router";
@@ -29,6 +30,7 @@ export function Routines() {
           <p className="text-sm text-soft">So sieht jede Woche aus. Die App schlägt dir danach das Training des Tages vor.</p>
           <WeekTemplateEditor />
           {data.active && <Button className="mt-4 w-full" onClick={() => navigate("week")}>Nur diese oder nächste Woche ändern</Button>}
+          <PlanCheckCard />
         </>
       ) : (
         <>

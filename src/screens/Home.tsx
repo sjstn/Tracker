@@ -13,6 +13,8 @@ import { mondayOf } from "../lib/weeks";
 import { navigate } from "../lib/router";
 import { useToday } from "../lib/useToday";
 import { HistoryList } from "./History";
+import { CoachCard } from "../components/coach/CoachCard";
+import { HomeGoals } from "./Goals";
 
 export function Home() {
   const today = useToday();
@@ -75,6 +77,8 @@ export function Home() {
 
       <WeekStrip key={mondayOf(today)} today={today} planActive={planActive} />
       {planActive && <NextUp today={today} />}
+      <CoachCard today={today} />
+      <HomeGoals today={today} />
 
       {backupText && <BackupCard text={backupText} />}
 
