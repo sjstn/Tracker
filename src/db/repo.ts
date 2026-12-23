@@ -1,5 +1,5 @@
 import { db, getSettings, normalizeRun, normalizeRunPlan, type AppDB } from "./db";
-import type { DraftExercise, DraftSet, LoggedSet, RoutineExercise, Run, SetTemplate, WorkoutDraft } from "./types";
+import type { DraftExercise, DraftSet, LoggedSet, RoutineExercise, Run, SetTemplate, Settings, WorkoutDraft } from "./types";
 import { openItemToday, removeRefEverywhere, setItemStatus } from "./schedule";
 import { isoDate, parseDay } from "../lib/format";
 import { nextTarget } from "../lib/endurance";
@@ -236,5 +236,16 @@ export async function importBackup(text: string, database: AppDB = db) {
       const rows = t === "runs" ? parsed.data[t].map(normalizeRun) : t === "runPlans" ? parsed.data[t].map(normalizeRunPlan) : parsed.data[t];
       await database.table(t).bulkAdd(rows);
     }
+    // Die eingespielte Datei ist selbst die jüngste Sicherung dieses Stands
+    const exported = new Date(parsed.exportedAt ?? NaN);
+    if (!Number.isNaN(exported.getTime())) await putBackupDays({ lastBackupOn: isoDate(exported), backupSnoozedOn: null }, database);
   });
 }
+
+async function putBackupDays(patch: Partial<Pick<Settings, "lastBackupOn" | "backupSnoozedOn">>, database: AppDB) {
+  await database.transaction("rw", database.settings, async () => {
+    await database.settings.put({ ...(await getSettings(database)), ...patch });
+  });
+}
+export const markBackupSaved = (today = isoDate(), database: AppDB = db) => putBackupDays({ lastBackupOn: today, backupSnoozedOn: null }, database);
+export const snoozeBackup = (today = isoDate(), database: AppDB = db) => putBackupDays({ backupSnoozedOn: today }, database);

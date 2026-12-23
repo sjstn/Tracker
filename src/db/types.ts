@@ -93,6 +93,10 @@ export interface Settings extends ProgressionFields {
   weekCardHidden: boolean;
   /** Einführung (Pläne, Übungen, Woche) wurde angesehen oder übersprungen */
   tourSeen: boolean;
+  /** Tag der letzten gespeicherten Sicherung (YYYY-MM-DD) */
+  lastBackupOn: string | null;
+  /** Tag, an dem die Sicherungs-Erinnerung weggetippt wurde */
+  backupSnoozedOn: string | null;
 }
 
 export interface Exercise {

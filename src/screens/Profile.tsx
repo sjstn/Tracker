@@ -1,11 +1,13 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
 import { db, DEFAULT_SETTINGS, getSettings, requestPersistence } from "../db/db";
-import { exportBackup, importBackup } from "../db/repo";
+import { importBackup } from "../db/repo";
 import { clearPlanUndo, ensureHorizon } from "../db/schedule";
 import type { Settings } from "../db/types";
 import { Button, Card, Field, Header, Input, NumberInput, Section, Select, toast } from "../components/ui";
 import { LineChart } from "../components/LineChart";
+import { saveBackupFile } from "../components/saveBackupFile";
+import { backupAge } from "../lib/backup";
 import { ageFromBirthDate, birthYearFromAge, currentAge } from "../lib/profile";
 import { effectiveMaxHr, NO_ZONES_HINT, zoneRanges } from "../lib/hrZones";
 import { navigate } from "../lib/router";
@@ -190,21 +192,8 @@ export function Profile() {
 }
 
 function Backup({ persisted, onPersist }: { persisted: boolean | null; onPersist: () => void }) {
-  const stats = useLiveQuery(async () => ({ sessions: await db.sessions.count(), runs: await db.runs.count() }), []);
+  const stats = useLiveQuery(async () => ({ sessions: await db.sessions.count(), runs: await db.runs.count(), lastBackupOn: (await getSettings()).lastBackupOn }), []);
 
-  const download = async () => {
-    const json = await exportBackup();
-    const name = `tracker-${isoDate()}.json`;
-    const file = new File([json], name, { type: "application/json" });
-    // Auf dem iPhone öffnet das Teilen-Menü, dort „In Dateien sichern“ wählen
-    if (navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: "Trainingsdaten sichern" }); return; }
-      catch (e) { if ((e as Error).name === "AbortError") return; }
-    }
-    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: name });
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  };
   const upload = async (f?: File) => {
     if (!f) return;
     if (!confirm("Die Sicherung ersetzt alle Daten auf diesem Gerät. Fortfahren?")) return;
@@ -220,10 +209,11 @@ function Backup({ persisted, onPersist }: { persisted: boolean | null; onPersist
   return (
     <Section title="Deine Daten">
       <p className="mb-3 text-sm text-soft">
-        Alles ({stats?.sessions ?? 0} Trainings, {stats?.runs ?? 0} Läufe) liegt nur auf diesem Gerät. Sichere regelmäßig eine Datei, zum Beispiel in iCloud Drive, damit ein neues Handy oder gelöschte Website-Daten nichts kosten.
+        Alles ({stats?.sessions ?? 0} Trainings, {stats?.runs ?? 0} Ausdauer-Einheiten) liegt nur auf diesem Gerät. Sichere regelmäßig eine Datei, zum Beispiel in iCloud Drive, damit ein neues Handy oder gelöschte Website-Daten nichts kosten.
       </p>
+      {stats && <p className="mb-3 text-sm">Letzte Sicherung: <b className="font-semibold">{backupAge(stats.lastBackupOn, isoDate())}</b></p>}
       <div className="grid grid-cols-2 gap-2">
-        <Button onClick={download}>Sicherung speichern</Button>
+        <Button onClick={saveBackupFile}>Sicherung speichern</Button>
         <label className="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface px-4 text-sm font-semibold shadow-sm">
           Sicherung laden
           <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
