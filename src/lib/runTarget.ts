@@ -99,7 +99,7 @@ export function validateRunPlan(f: RunPlanForm): RunPlanErrors {
   }
   if (hasIncrement(f)) {
     if (!(num(f.increment) > 0)) e.increment = f.incrementType === "percent" ? "Trag die Steigerung in Prozent ein, z. B. 10." : "Trag die Steigerung ein, z. B. 5.";
-    if (!(num(f.cap) > num(f.target))) e.cap = "Die Obergrenze muss über dem Ziel liegen.";
+    if (!(num(f.cap) >= num(f.target))) e.cap = "Die Obergrenze darf nicht unter dem Ziel liegen.";
   }
   return e;
 }

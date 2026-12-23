@@ -9,6 +9,7 @@ import { saveBackupFile } from "../components/saveBackupFile";
 import { ACCENTS, THEMES } from "../lib/appearance";
 import { backupAge } from "../lib/backup";
 import { isoDate } from "../lib/format";
+import { back } from "../lib/router";
 import { clearAllRunDrafts } from "../lib/runDraft";
 import { BufferedNumber } from "./Routines";
 
@@ -23,7 +24,7 @@ export function SettingsPage({ page }: { page?: string }) {
 }
 
 function Page({ title, children }: { title: string; children: ReactNode }) {
-  return <div><Header title={title} onBack />{children}</div>;
+  return <div><Header title={title} onBack={() => back("profile")} />{children}</div>;
 }
 
 function Look({ settings }: { settings: Settings }) {

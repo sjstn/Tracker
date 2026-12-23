@@ -33,7 +33,7 @@ export function Week() {
   // Neu einsteigen nur bei fortlaufendem Plan und solange kein geplantes Training läuft
   const restartState = useLiveQuery(async () => {
     const [s, draft] = await Promise.all([getSettings(), db.drafts.get("current")]);
-    return { show: s.shiftMode === "continuous" && s.weekTemplate.some((d) => d.length > 0), blocked: !!draft?.planItemId };
+    return { show: s.shiftMode === "continuous" && s.weekTemplate.some((d) => d.length > 0), blocked: !!draft?.planItemId, running: draft?.planItemId ?? null };
   }, []);
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -45,13 +45,13 @@ export function Week() {
 
   const apply = async (itemId: string, target: string, how: "add" | "swap") => {
     setAsk(null);
-    await planAction((d) => moveItem(d, itemId, target, how, today), how === "swap" ? "Getauscht" : "Verschoben");
+    await planAction((d) => moveItem(d, itemId, target, how, today, restartState?.running), how === "swap" ? "Getauscht" : "Verschoben");
   };
   const drop = (itemId: string, target: string) => {
     setPicked(null);
     const src = days.find((d) => d.items.some((i) => i.id === itemId));
     if (!src || src.date === target) return;
-    if (openItems(days.find((d) => d.date === target)).length) setAsk({ itemId, target });
+    if (openItems(days.find((d) => d.date === target)).some((i) => i.id !== restartState?.running)) setAsk({ itemId, target });
     else apply(itemId, target, "add");
   };
   const onDragEnd = (e: DragEndEvent) => { if (e.over) drop(String(e.active.id), String(e.over.id)); };
@@ -73,7 +73,7 @@ export function Week() {
                   {d.date >= nextMonday ? "Nächste Woche" : "Diese Woche"}
                 </li>
               )}
-              <DayRow day={d} today={today} names={names} picked={picked} onPick={setPicked} onTapDay={() => picked && drop(picked, d.date)} />
+              <DayRow day={d} today={today} names={names} running={restartState?.running ?? null} picked={picked} onPick={setPicked} onTapDay={() => picked && drop(picked, d.date)} />
             </Fragment>
           ))}
         </ul>
@@ -89,8 +89,8 @@ export function Week() {
   );
 }
 
-function DayRow({ day, today, names, picked, onPick, onTapDay }: {
-  day: PlanDay; today: string; names: PlanNames; picked: string | null; onPick: (id: string | null) => void; onTapDay: () => void;
+function DayRow({ day, today, names, running, picked, onPick, onTapDay }: {
+  day: PlanDay; today: string; names: PlanNames; running: string | null; picked: string | null; onPick: (id: string | null) => void; onTapDay: () => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: day.date });
   const target = !!picked && !day.items.some((i) => i.id === picked);
@@ -100,15 +100,15 @@ function DayRow({ day, today, names, picked, onPick, onTapDay }: {
       <span className={`w-16 shrink-0 pt-1.5 text-xs ${day.date === today ? "font-semibold text-plate-ink" : "text-soft"}`}>{day.date === today ? "Heute" : niceDate(day.date)}</span>
       <span className="flex flex-1 flex-col gap-1">
         {day.items.length
-          ? day.items.map((i) => <ItemChip key={i.id} item={i} names={names} picked={picked} onPick={onPick} />)
+          ? day.items.map((i) => <ItemChip key={i.id} item={i} names={names} running={i.id === running} picked={picked} onPick={onPick} />)
           : <span className="rounded-lg border border-dashed border-line px-2 py-1.5 text-xs text-soft">Pause</span>}
       </span>
     </li>
   );
 }
 
-function ItemChip({ item, names, picked, onPick }: { item: PlanItem; names: PlanNames; picked: string | null; onPick: (id: string | null) => void }) {
-  const movable = item.status === "planned";
+function ItemChip({ item, names, running, picked, onPick }: { item: PlanItem; names: PlanNames; running: boolean; picked: string | null; onPick: (id: string | null) => void }) {
+  const movable = item.status === "planned" && !running;
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: item.id, disabled: !movable });
   const style = transform ? { transform: `translate(${transform.x}px, ${transform.y}px)` } : undefined;
   const name = itemName(names, item);
@@ -125,6 +125,7 @@ function ItemChip({ item, names, picked, onPick }: { item: PlanItem; names: Plan
         className="flex min-h-8 flex-1 items-center gap-2 text-left">
         <Marker kind={item.ref.kind} status={item.status} />
         <span className="font-medium">{name}</span>
+        {running && <span className="text-xs text-plate-ink">läuft gerade</span>}
         {item.status === "done" && <span className="text-xs text-ok">✓ erledigt</span>}
         {item.status === "skipped" && <span className="text-xs text-soft">ausgelassen</span>}
       </button>

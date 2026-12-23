@@ -11,7 +11,7 @@ export function StepRuns({ names, value, onChange, errors }: {
   return (
     <div>
       <h1 className="text-2xl font-semibold tracking-tight">Deine Ausdauer-Ziele</h1>
-      <p className="mt-1 text-sm text-soft">Ziel als Dauer oder Distanz, beim Laufen Pace optional in min/km (6,15 = 6:15). Sportart, Pulszone und Steigerung stellst du später unter „Pläne“ ein.</p>
+      <p className="mt-1 text-sm text-soft">Ziel als Dauer oder Distanz, beim Laufen Pace optional in min/km (6,15 = 6:15). Sportart, Pulszone und Steigerung stellst du später unter „Pläne“ → „Trainings“ ein.</p>
       <div className="mt-4 grid gap-2">
         {names.map((name) => {
           const key = nameKey(name);
@@ -31,7 +31,7 @@ export function StepRuns({ names, value, onChange, errors }: {
                 </div>
               </div>
               {f.targetKind === "intervals"
-                ? <p className="mt-2 text-sm text-soft">{describeTarget({ ...runPlanFromForm(f), paceMin: null, paceMax: null, hrZone: null })}. Einheiten änderst du unter „Pläne“.</p>
+                ? <p className="mt-2 text-sm text-soft">{describeTarget({ ...runPlanFromForm(f), paceMin: null, paceMax: null, hrZone: null })}. Einheiten änderst du unter „Pläne“ → „Trainings“.</p>
                 : <><div className={`mt-2 grid items-center gap-1.5 ${f.sport === "run" ? "grid-cols-[1fr_1fr_auto_1fr]" : "grid-cols-1"}`}>
                 <NumberInput aria-label={`${name}: ${f.targetKind === "duration" ? "Dauer in Minuten" : "Distanz in km"}`} value={f.target}
                   onChange={(v) => set(key, name, { target: v })} decimal={f.targetKind === "distance"} placeholder={f.targetKind === "duration" ? "min" : "km"} className="tnum" />

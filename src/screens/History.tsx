@@ -6,7 +6,7 @@ import { deleteSession } from "../db/repo";
 import { Button, Card, Empty, Header, toast } from "../components/ui";
 import { clock, fmt, isoDate, localDay, monthLabel, niceDate } from "../lib/format";
 import { filterHistory, historyFilters } from "../lib/progress";
-import { navigate } from "../lib/router";
+import { back, navigate } from "../lib/router";
 import { describeIntervals } from "../lib/intervals";
 import { zoneCheck } from "../lib/hrZones";
 import { setLabels } from "../lib/setLabels";
@@ -157,7 +157,7 @@ export function SessionDetail({ id }: { id: number }) {
     if (!confirm("Dieses Training endgültig löschen? Die Gewichtsvorschläge richten sich dann wieder nach dem vorherigen Training.")) return;
     await deleteSession(id);
     toast("Training gelöscht");
-    navigate("history", true);
+    back("history");
   };
 
   return (

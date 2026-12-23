@@ -8,7 +8,7 @@ Umsetzung der Planung „Gym Tracker – Milestone 1“ (anml) als reine Web-App
 - **Pläne** mit Übungen, Aufwärm- und Arbeitssätzen
 - **Progression** (doppelte Progression): Erreichst du in einem Satz die obere Wiederholungszahl, schlägt die App beim nächsten Mal mehr Gewicht vor und startet wieder bei der unteren Zahl. Sonst gleiches Gewicht, eine Wiederholung mehr.
   - Historie gilt je Übung und Satz-Nummer, planübergreifend
-  - Einstellungen werden vererbt: Satz → Übung im Plan → Standard unter „Ich“
+  - Einstellungen werden vererbt: Satz → Übung im Plan → Standard unter „Ich“ → „Trainingsregeln“
   - Standard: 5–8 Wdh., +2,5 kg, Aufwärmen mit 50 % vom Arbeitsgewicht
 - **Training**: Vorschläge als Platzhalter, mit ✓ abhaken übernimmt sie, Pausen-Timer mit Ton, Bildschirm bleibt an, übersteht Schließen der App
 - **Übungsbibliothek** (49 Übungen) plus eigene, mit Bestwert, geschätztem 1RM und Verlauf
@@ -70,7 +70,7 @@ Repo → Settings → Pages → Source: **GitHub Actions**. Der Workflow in `.gi
 2. Teilen-Symbol → **„Zum Home-Bildschirm“**
 3. Ab jetzt über das Icon starten
 
-Wichtig: Nur als Home-Bildschirm-App behält iOS die Daten dauerhaft. Im normalen Safari-Tab kann iOS Website-Daten nach längerer Nichtnutzung löschen. Unabhängig davon regelmäßig unter „Ich“ → „Sicherung speichern“ eine Datei in iCloud Drive ablegen.
+Wichtig: Nur als Home-Bildschirm-App behält iOS die Daten dauerhaft. Im normalen Safari-Tab kann iOS Website-Daten nach längerer Nichtnutzung löschen. Unabhängig davon regelmäßig unter „Ich“ → „Daten und Sicherung“ eine Datei in iCloud Drive ablegen.
 
 Updates kommen automatisch: Nach einem Push lädt die App beim nächsten Öffnen die neue Version.
 

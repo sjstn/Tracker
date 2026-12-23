@@ -249,7 +249,7 @@ export function BufferedNumber({ value, onCommit, placeholder, decimal = true, a
     const n = num(v);
     onCommit(v.trim() === "" || !Number.isFinite(n) ? null : n);
   };
-  return <NumberInput aria-label={ariaLabel} value={v} onChange={setV} onBlur={commit} placeholder={placeholder} decimal={decimal} className="w-16 min-w-0 text-center tnum" />;
+  return <NumberInput aria-label={ariaLabel} value={v} onChange={setV} onBlur={commit} placeholder={placeholder} decimal={decimal} className="w-16 min-w-0 px-1! text-center tnum" />;
 }
 
 export function BufferedText({ label, value, onCommit }: { label: string; value: string; onCommit: (v: string) => void }) {

@@ -67,7 +67,7 @@ export function Home() {
                 <Button onClick={() => begin(null)}>Freies Training</Button>
                 <Button onClick={() => navigate("run")}>Ausdauer eintragen</Button>
               </div>
-              {!routines.length && <p className="text-sm text-soft">Leg unter „Pläne“ dein erstes Trainingsprogramm an, dann startest du es hier mit einem Tipp und bekommst Gewichtsvorschläge.</p>}
+              {!routines.length && <p className="text-sm text-soft">Leg unter „Pläne“ → „Trainings“ dein erstes Trainingsprogramm an, dann startest du es hier mit einem Tipp und bekommst Gewichtsvorschläge.</p>}
             </div>
           </Section>
         </>

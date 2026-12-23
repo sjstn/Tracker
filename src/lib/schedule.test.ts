@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PlanDay, ShiftMode, TrainingRef } from "../db/types";
+import type { PlanDay, PlanItem, ShiftMode, TrainingRef } from "../db/types";
 import { generate, moveItem, overdue, postponeFrom, postponeOverdue, pullForward, rebuildFrom, removeRef, replaceToday, restartAt, restartOptions, skipDay, skipOverdue, swapDays, type PlanCtx } from "./schedule";
 
 const R = (id: number): TrainingRef => ({ kind: "routine", id });
@@ -259,5 +259,20 @@ describe("restartOptions", () => {
   });
   it("nur ein Trainingstag: after ist null", () => {
     expect(restartOptions([[{ kind: "routine", id: 1 }], [], [], [], [], [], []])).toEqual([{ seq: 0, refs: [{ kind: "routine", id: 1 }], after: null, restDaysBetween: 0 }]);
+  });
+});
+
+describe("Laufendes Training beim Verschieben", () => {
+  const item = (id: string): PlanItem => ({ id, ref: { kind: "routine", id: 1 }, status: "planned", label: id });
+  const days: PlanDay[] = [
+    { date: "2026-12-23", seq: 0, items: [item("läuft"), item("a")] },
+    { date: "2026-12-24", seq: 1, items: [item("b")] },
+  ];
+  const ids = (d: PlanDay[]) => d.map((x) => x.items.map((i) => i.id));
+  it("bleibt an seinem Tag", () => {
+    expect(ids(moveItem(days, "läuft", "2026-12-24", "add", "2026-12-23", "läuft"))).toEqual([["läuft", "a"], ["b"]]);
+  });
+  it("wird beim Tauschen nicht mitgenommen", () => {
+    expect(ids(moveItem(days, "b", "2026-12-23", "swap", "2026-12-23", "läuft"))).toEqual([["läuft", "b"], ["a"]]);
   });
 });

@@ -2,7 +2,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useRef, useState } from "react";
 import { db } from "../db/db";
 import { deleteRunPlan, refInUse } from "../db/schedule";
-import type { HrZone, Sport } from "../db/types";
+import type { HrZone, RunPlan, Sport } from "../db/types";
 import { Button, Empty, Field, Header, Input, NumberInput, Segments, toast } from "../components/ui";
 import { IntervalList, PauseFields } from "../components/IntervalList";
 import { useMaxHr } from "../components/useMaxHr";
@@ -21,9 +21,11 @@ export function RunPlanEdit({ id }: { id: number }) {
   const maxHr = useMaxHr();
   const [f, setF] = useState<RunPlanForm | null>(null);
   const [kept, setKept] = useState<KeptTargets>({});
-  useEffect(() => { if (plan && !f) setF(formFromRunPlan(plan)); }, [plan, f]);
+  const opened = useRef<RunPlan | null>(null);
+  const [changed, setChanged] = useState(false);
+  useEffect(() => { if (plan && !f) { opened.current = plan; setF(formFromRunPlan(plan)); } }, [plan, f]);
 
-  // Speichert kurz nach der letzten Änderung und beim Verlassen, sofern alles vollständig ist
+  // Speichert kurz nach der letzten Änderung und beim Verlassen
   const unsaved = useRef<RunPlanForm | null>(null);
   const flush = async () => {
     const form = unsaved.current;
@@ -32,8 +34,7 @@ export function RunPlanEdit({ id }: { id: number }) {
     try {
       await db.transaction("rw", db.runPlans, async () => {
         const saved = await db.runPlans.get(id);
-        const patch = saved && planPatch(saved, form);
-        if (patch) await db.runPlans.update(id, patch);
+        if (saved) await db.runPlans.update(id, planPatch(saved, form, opened.current ?? saved));
       });
     } catch { toast("Konnte nicht gespeichert werden."); }
   };
@@ -42,10 +43,12 @@ export function RunPlanEdit({ id }: { id: number }) {
     const t = window.setTimeout(flush, 500);
     return () => window.clearTimeout(t);
   }, [f]);
-  // pagehide: Wird die App direkt nach der Eingabe geschlossen, läuft der Timer nicht mehr
+  // Wird die App direkt nach der Eingabe weggewischt, läuft der Timer nicht mehr
   useEffect(() => {
+    const hidden = () => { if (document.visibilityState === "hidden") flush(); };
+    document.addEventListener("visibilitychange", hidden);
     window.addEventListener("pagehide", flush);
-    return () => { window.removeEventListener("pagehide", flush); flush(); };
+    return () => { document.removeEventListener("visibilitychange", hidden); window.removeEventListener("pagehide", flush); flush(); };
   }, [id]);
 
   if (plan === undefined) return null;
@@ -53,11 +56,11 @@ export function RunPlanEdit({ id }: { id: number }) {
   if (!f) return null;
 
   const errors = validateRunPlan(f);
-  const change = (next: RunPlanForm) => { unsaved.current = next; setF(next); };
+  const change = (next: RunPlanForm) => { unsaved.current = next; setChanged(true); setF(next); };
   const set = (patch: Partial<RunPlanForm>) => change({ ...f, ...patch });
   const swim = f.sport === "swim";
   const missing = Object.values(errors)[0];
-  const mayLeave = () => !missing || confirm(`${missing} Bis dahin gilt der letzte vollständige Stand. Trotzdem verlassen?`);
+  const mayLeave = () => !missing || !changed || confirm(`${missing} Bis dahin gilt das bisherige Ziel. Trotzdem verlassen?`);
   const leave = () => { if (mayLeave()) back("trainings"); };
   const remove = async () => {
     const inUse = await refInUse({ kind: "runPlan", id });
@@ -76,7 +79,7 @@ export function RunPlanEdit({ id }: { id: number }) {
       <Header title={plan.name} onBack={leave}
         action={<button type="button" onClick={leave} className="min-h-11 px-2 text-sm font-semibold text-plate-ink">Fertig</button>} />
       {!!entries && (
-        <button type="button" onClick={() => mayLeave() && navigate(`endurance/${id}`)}
+        <button type="button" onClick={() => mayLeave() && navigate(`endurance/${id}`, true)}
           className="mb-4 flex min-h-12 w-full items-center gap-3 rounded-xl border border-line bg-surface px-4 text-left text-sm shadow-sm">
           <span className="flex-1 font-medium">Verlauf ansehen</span>
           <span className="text-soft">{entries} {entries === 1 ? "Einheit" : "Einheiten"} ›</span>
@@ -172,7 +175,7 @@ export function RunPlanEdit({ id }: { id: number }) {
           </div>
         )}
       </div>
-      <p className="mt-6 text-center text-xs text-soft" role="status">{missing ? "Noch nicht gespeichert, es fehlt eine Angabe." : "Änderungen werden automatisch gespeichert."}</p>
+      <p className="mt-6 text-center text-xs text-soft" role="status">{missing ? "Das Ziel ist noch nicht gespeichert, es fehlt eine Angabe." : "Änderungen werden automatisch gespeichert."}</p>
       <div className="mt-6 grid gap-2">
         <Button variant="danger" onClick={remove}>Ausdauer-Art löschen</Button>
       </div>

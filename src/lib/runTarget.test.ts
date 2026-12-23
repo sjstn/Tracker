@@ -92,7 +92,9 @@ describe("Arten-Formular", () => {
     expect(validateRunPlan({ ...ok, paceFrom: "6:99" }).paceFrom).toBeTruthy();
     expect(validateRunPlan({ ...ok, paceFrom: "7:10" }).paceTo).toBeTruthy();
     expect(validateRunPlan({ ...ok, paceFrom: "", paceTo: "" })).toEqual({});
-    expect(validateRunPlan({ ...ok, incrementType: "fixed", increment: "5", cap: "40" }).cap).toBe("Die Obergrenze muss über dem Ziel liegen.");
+    expect(validateRunPlan({ ...ok, incrementType: "fixed", increment: "5", cap: "40" }).cap).toBe("Die Obergrenze darf nicht unter dem Ziel liegen.");
+    // Nach der letzten Steigerung liegt das Ziel genau auf der Obergrenze
+    expect(validateRunPlan({ ...ok, target: "60", incrementType: "fixed", increment: "5", cap: "60" })).toEqual({});
     expect(validateRunPlan({ ...ok, incrementType: "fixed", increment: "", cap: "60" }).increment).toBeTruthy();
   });
 });

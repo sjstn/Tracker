@@ -11,7 +11,7 @@ import { compareRuns, describeGuidance, guidance, lastComparable, raisedHint } f
 import { clock, fmtInput, fmtMinutes, fmtPace, isoDate, niceDate, num } from "../lib/format";
 import { NO_ZONES_HINT, zoneCheck, zoneRange } from "../lib/hrZones";
 import { blankRow, completeIntervals, describeIntervals, incompleteRows, isBlankRow, pauseFromRow, pauseToRow, plannedBy, rowsFromIntervals, sumIntervals } from "../lib/intervals";
-import { back, navigate } from "../lib/router";
+import { back } from "../lib/router";
 import { clearRunDraft, loadRunDraft, runDraftKey, saveRunDraft } from "../lib/runDraft";
 import { checkRun, describeTarget, hasNumericTarget } from "../lib/runTarget";
 import { fmtDistance, kmFromLaps, sportLabel, SPORTS, SWIM_STYLES, tempo } from "../lib/sports";
@@ -79,9 +79,10 @@ export function RunForm({ id, itemId, planId }: { id?: number; itemId?: string; 
   };
   // Die Art hat inzwischen eine andere Sportart: Der Zwischenstand passt nicht mehr
   useEffect(() => {
-    if (!draft || !planned?.plan || planned.plan.sport === draft.sport) return;
-    clearRunDraft(draftKey); setDraft(null); setTouched(false); setSwimStyle(null); applyPlan(planned.plan);
-  }, [draft, planned?.plan, draftKey]);
+    const preset = planned?.plan ?? (draft?.planId === planId ? plans?.find((p) => p.id === planId) : undefined);
+    if (!draft || !preset || preset.sport === draft.sport) return;
+    clearRunDraft(draftKey); setDraft(null); setTouched(false); setSwimStyle(null); applyPlan(preset);
+  }, [draft, planned?.plan, plans, planId, draftKey]);
 
   // Startwerte für neue Einträge: Sportart der Art, sonst der jüngsten Einheit; Stil und Bahnlänge vom letzten Schwimmen
   const latest = (runs ?? []).reduce<Run | null>((a, r) => (!a || r.date > a.date || (r.date === a.date && (r.id ?? 0) > (a.id ?? 0)) ? r : a), null);
@@ -155,7 +156,7 @@ export function RunForm({ id, itemId, planId }: { id?: number; itemId?: string; 
     if (!id || !confirm("Diesen Eintrag endgültig löschen?")) return;
     await deleteRun(id);
     toast("Gelöscht");
-    navigate("history", true);
+    back("history");
   };
 
   const sameArtPlans = plans.filter((p) => p.sport === sport);
@@ -187,7 +188,11 @@ export function RunForm({ id, itemId, planId }: { id?: number; itemId?: string; 
           <button type="button" className="min-h-9 font-semibold text-plate-ink" onClick={() => {
             if (!confirm("Zwischenstand verwerfen und neu anfangen?")) return;
             clearRunDraft(draftKey); setDraft(null); setTouched(false); setHr(""); setNote(""); setSwimStyle(null);
-            setDist(""); setByLaps(false); setLaps(""); setH(""); setM(""); setS(""); setDate(planned.date ?? isoDate()); applyPlan(plan);
+            setDist(""); setByLaps(false); setLaps(""); setH(""); setM(""); setS(""); setDate(planned.date ?? isoDate());
+            // Über „Eintragen“ bei einer Art geöffnet: wieder mit dieser Art beginnen
+            const preset = plans.find((p) => p.id === planId);
+            if (preset) setChosenPlanId(preset.id!);
+            applyPlan(preset ?? plan);
           }}>Neu anfangen</button>
         </p>
       )}

@@ -6,7 +6,7 @@ import { Button, Card, Empty, Header, Section } from "../components/ui";
 import { db } from "../db/db";
 import type { Run } from "../db/types";
 import { niceDate } from "../lib/format";
-import { navigate } from "../lib/router";
+import { back, navigate } from "../lib/router";
 import { describeTarget } from "../lib/runTarget";
 import { sportLabel, tempo } from "../lib/sports";
 import { HistoryList } from "./History";
@@ -26,7 +26,7 @@ export function EnduranceOverview() {
   return (
     <ProgressPage tab="endurance">
       {!plans.length ? (
-        <Empty>Kurven gibt es je Ausdauer-Art, z. B. „Zone 2“. Leg eine unter „Pläne“ an und wähl sie beim Eintragen aus.</Empty>
+        <Empty>Kurven gibt es je Ausdauer-Art, z. B. „Zone 2“. Leg eine unter „Pläne“ → „Trainings“ an und wähl sie beim Eintragen aus.</Empty>
       ) : (
         <Card>
           <ul className="divide-y divide-line">
@@ -54,10 +54,10 @@ export function EnduranceDetail({ id }: { id: number }) {
   const runs = useLiveQuery(() => db.runs.filter((r) => r.runPlanId === id).toArray(), [id]);
   const maxHr = useMaxHr();
   if (plan === undefined || !runs) return null;
-  if (!plan) return <div><Header title="Ausdauer-Art" onBack /><Empty>Diese Ausdauer-Art gibt es nicht mehr.</Empty></div>;
+  if (!plan) return <div><Header title="Ausdauer-Art" onBack={() => back("endurance")} /><Empty>Diese Ausdauer-Art gibt es nicht mehr.</Empty></div>;
   return (
     <div>
-      <Header title={plan.name} onBack />
+      <Header title={plan.name} onBack={() => back("endurance")} />
       <Card className="flex items-center gap-3 p-3">
         <span className="min-w-0 flex-1">
           <span className="block text-xs font-medium text-soft">{sportLabel(plan.sport)} · Ziel</span>
