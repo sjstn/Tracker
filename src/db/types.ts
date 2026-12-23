@@ -221,6 +221,10 @@ export interface Run {
   /** Einheiten eines Intervalltrainings; km und seconds sind dann deren Summe ohne Pausen */
   intervals?: Interval[] | null;
   pauseSeconds?: number | null;
+  /** Sekunden in Zone 1–5 aus der Pulskurve (.fit); unter Zone 1 zählt zu Zone 1 */
+  zoneSeconds?: number[] | null;
+  /** Herkunft aus einer Garmin-Datei, verhindert doppelten Import */
+  fitKey?: string | null;
 }
 
 /* ---------- Laufendes Training (Entwurf, übersteht App-Neustarts) ---------- */

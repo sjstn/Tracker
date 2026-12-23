@@ -7,7 +7,7 @@ import type {
 /** Neue Ausdauer-Felder (v3) mit Standardwerten; alte Läufe sind Sportart "Laufen". */
 export const RUN_FIELD_DEFAULTS = {
   sport: "run", avgHr: null, swimStyle: null, poolLength: null, laps: null, hrZone: null, hrZoneMin: null, hrZoneMax: null,
-  intervals: null, pauseSeconds: null,
+  intervals: null, pauseSeconds: null, zoneSeconds: null, fitKey: null,
 } satisfies Partial<Run>;
 export const RUN_PLAN_FIELD_DEFAULTS = {
   sport: "run", swimStyle: null, hrZone: null, incrementType: null, incrementValue: null, targetCap: null, lastIncreaseOn: null, previousTarget: null,

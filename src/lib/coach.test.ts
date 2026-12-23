@@ -106,6 +106,16 @@ describe("refTotals und actualWeek", () => {
   });
 });
 
+describe("Zeit in Zonen aus der Uhr", () => {
+  it("teilt die Einheit genau auf statt nach dem Durchschnittspuls", () => {
+    const { totals: t } = actualWeek(MON, snap({ runs: [run({ date: "2026-12-15", seconds: 3600, avgHr: 120, zoneSeconds: [600, 2100, 600, 300, 0] })] }));
+    expect(t.easySec).toBe(2700);
+    expect(t.hardSec).toBe(900);
+    expect(t.enduranceSec).toBe(3600);
+    expect(t.bySport.run).toBe(3600);
+  });
+});
+
 describe("weekInput", () => {
   it("offene Termine ab heute zählen als geplant, Vergangenes und Erledigtes nicht", () => {
     const item = (id: string, status: "planned" | "done" | "skipped"): PlanDay["items"][number] => ({ id, ref: { kind: "runPlan", id: 1 }, status, label: "Z2" });

@@ -26,6 +26,7 @@ export function EnduranceOverview() {
   };
   return (
     <ProgressPage tab="endurance">
+      <Button className="mb-3 w-full" onClick={() => navigate("import")}>Aus Garmin-Dateien importieren</Button>
       {!plans.length ? (
         <Empty>Leg unter „Pläne“ → „Trainings“ eine Ausdauer-Art an, z. B. „Zone 2“, und wähl sie beim Eintragen aus. Dann bekommt sie hier ihre eigene Kurve.</Empty>
       ) : (

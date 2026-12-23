@@ -24,12 +24,13 @@ import { Tour } from "./screens/Tour";
 import { Coach } from "./screens/Coach";
 import { Calendar } from "./screens/Calendar";
 import { Goals } from "./screens/Goals";
+import { FitImport } from "./screens/FitImport";
 
 const TABS = [
   ["home", "Start"], ["routines", "Pläne"], ["history", "Fortschritt"], ["profile", "Ich"],
 ] as const;
 // Welcher Tab bei Unterseiten hervorgehoben wird
-const PARENT: Record<string, string> = { settings: "profile", trainings: "routines", routine: "routines", exercises: "history", exercise: "history", endurance: "history", session: "history", run: "home", runplan: "routines", week: "home", coach: "home", calendar: "history", goals: "profile" };
+const PARENT: Record<string, string> = { settings: "profile", trainings: "routines", routine: "routines", exercises: "history", exercise: "history", endurance: "history", session: "history", run: "home", runplan: "routines", week: "home", coach: "home", calendar: "history", goals: "profile", import: "history" };
 
 export function App() {
   const { name, params } = useRoute();
@@ -69,6 +70,7 @@ export function App() {
     case "profile": screen = <Profile />; break;
     case "week": screen = <Week />; break;
     case "goals": screen = <Goals />; break;
+    case "import": screen = <FitImport />; break;
     case "calendar": screen = <Calendar day={params.day} />; break;
     case "coach": screen = <Coach week={params.week} plan={params.plan === "1"} key={`${params.week ?? ""}${params.plan ?? ""}`} />; break;
     case "setup": screen = <Setup startAt={params.step} key={params.step ?? "all"} />; break;

@@ -11,7 +11,7 @@ import { compareRuns, describeGuidance, guidance, lastComparable, raisedHint } f
 import { clock, fmtInput, fmtMinutes, fmtPace, isoDate, niceDate, num } from "../lib/format";
 import { NO_ZONES_HINT, zoneCheck, zoneRange } from "../lib/hrZones";
 import { blankRow, completeIntervals, describeIntervals, incompleteRows, isBlankRow, pauseFromRow, pauseToRow, plannedBy, rowsFromIntervals, sumIntervals } from "../lib/intervals";
-import { back } from "../lib/router";
+import { back, navigate } from "../lib/router";
 import { clearRunDraft, loadRunDraft, runDraftKey, saveRunDraft } from "../lib/runDraft";
 import { checkRun, describeTarget, hasNumericTarget } from "../lib/runTarget";
 import { fmtDistance, kmFromLaps, sportLabel, SPORTS, SWIM_STYLES, tempo } from "../lib/sports";
@@ -169,7 +169,7 @@ export function RunForm({ id, itemId, planId }: { id?: number; itemId?: string; 
 
   return (
     <div>
-      <Header title={title} onBack />
+      <Header title={title} onBack action={!id ? <button type="button" onClick={() => navigate("import")} className="min-h-11 px-3 text-sm font-semibold text-plate-ink">Garmin-Datei</button> : undefined} />
       {plan && (
         <Card className="mb-4 p-3">
           <span className="block text-xs font-medium text-soft">

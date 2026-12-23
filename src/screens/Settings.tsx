@@ -10,7 +10,7 @@ import { saveBackupFile } from "../components/saveBackupFile";
 import { ACCENTS, THEMES } from "../lib/appearance";
 import { backupAge } from "../lib/backup";
 import { isoDate } from "../lib/format";
-import { back } from "../lib/router";
+import { back, navigate } from "../lib/router";
 import { clearAllRunDrafts } from "../lib/runDraft";
 import { BufferedNumber } from "./Routines";
 
@@ -193,6 +193,7 @@ function Backup() {
           <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
         </label>
       </div>
+      <Button className="mt-3 w-full" onClick={() => navigate("import")}>Garmin-Dateien importieren</Button>
       {persisted === false && (
         <Field label="Speicher" className="mt-4" hint="Fügst du die App zum Home-Bildschirm hinzu, behält iOS die Daten dauerhaft.">
           <Button className="w-full" onClick={onPersist}>Daten dauerhaft speichern</Button>

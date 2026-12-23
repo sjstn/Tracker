@@ -182,7 +182,16 @@ export function actualWeek(monday: string, snap: CoachSnapshot): { totals: WeekT
   for (const r of snap.runs) {
     if (!inWeek(r.date)) continue;
     activeDays.add(r.date);
-    addEndurance(t, r.sport, r.seconds, runIntensity(r, snap.maxHr, snap.runPlans));
+    const zs = r.zoneSeconds;
+    const zTotal = zs ? zs.reduce((a, b) => a + b, 0) : 0;
+    if (zs && zTotal > 0) {
+      // Pulskurve aus der Uhr: Zeit genau nach Zonen aufteilen
+      const easy = Math.round((r.seconds * (zs[0] + zs[1])) / zTotal);
+      addEndurance(t, r.sport, easy, "easy");
+      addEndurance(t, r.sport, r.seconds - easy, "hard");
+    } else {
+      addEndurance(t, r.sport, r.seconds, runIntensity(r, snap.maxHr, snap.runPlans));
+    }
   }
   return { totals: t, activeDays };
 }
