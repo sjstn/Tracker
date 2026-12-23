@@ -4,7 +4,6 @@ import { db } from "../db/db";
 import { deleteRunPlan, refInUse } from "../db/schedule";
 import type { HrZone, Sport } from "../db/types";
 import { Button, Empty, Field, Header, Input, NumberInput, Segments, toast } from "../components/ui";
-import { EnduranceHistory } from "../components/EnduranceHistory";
 import { IntervalList, PauseFields } from "../components/IntervalList";
 import { useMaxHr } from "../components/useMaxHr";
 import { NO_ZONES_HINT, zoneRange } from "../lib/hrZones";
@@ -19,7 +18,7 @@ const ZONE_OPTIONS = [["", "keine"], ...([1, 2, 3, 4, 5] as const).map((z) => [`
 
 export function RunPlanEdit({ id }: { id: number }) {
   const plan = useLiveQuery(async () => (await db.runPlans.get(id)) ?? null, [id]);
-  const runs = useLiveQuery(() => db.runs.filter((r) => r.runPlanId === id).toArray(), [id]);
+  const entries = useLiveQuery(() => db.runs.filter((r) => r.runPlanId === id).count(), [id]);
   const maxHr = useMaxHr();
   const [f, setF] = useState<RunPlanForm | null>(null);
   const [tried, setTried] = useState(false);
@@ -55,8 +54,14 @@ export function RunPlanEdit({ id }: { id: number }) {
   return (
     <div>
       <Header title={plan.name} onBack />
-      {runs && <EnduranceHistory plan={plan} runs={runs} maxHr={maxHr ?? null} />}
-      <div className={`grid gap-4 ${runs?.length ? "mt-6" : ""}`}>
+      {!!entries && (
+        <button type="button" onClick={() => navigate(`endurance/${id}`)}
+          className="mb-4 flex min-h-12 w-full items-center gap-3 rounded-xl border border-line bg-surface px-4 text-left text-sm shadow-sm">
+          <span className="flex-1 font-medium">Verlauf ansehen</span>
+          <span className="text-soft">{entries} {entries === 1 ? "Einheit" : "Einheiten"} ›</span>
+        </button>
+      )}
+      <div className="grid gap-4">
         <Field label="Name"><Input value={f.name} onChange={(e) => set({ name: e.target.value })} />{err("name")}</Field>
 
         <Segments label="Sportart" value={f.sport} options={SPORT_OPTIONS} cols={2}

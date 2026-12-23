@@ -1,18 +1,21 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import type { ReactNode } from "react";
 import { db } from "../db/db";
+import type { Sport } from "../db/types";
 import { deleteSession } from "../db/repo";
 import { Button, Card, Empty, Header, toast } from "../components/ui";
 import { clock, fmt, isoDate, localDay, monthLabel, niceDate } from "../lib/format";
+import { filterHistory, historyFilters } from "../lib/progress";
 import { navigate } from "../lib/router";
 import { describeIntervals } from "../lib/intervals";
 import { zoneCheck } from "../lib/hrZones";
 import { setLabels } from "../lib/setLabels";
 import { fmtDistance, sportLabel, swimStyleLabel, tempo } from "../lib/sports";
+import { ProgressPage } from "./Progress";
 
 type Item =
   | { kind: "gym"; id: number; day: string; ts: string; title: string; meta: string; detail: string; pr: boolean }
-  | { kind: "run"; id: number; day: string; ts: string; title: string; meta: string; detail: string }
+  | { kind: "run"; sport: Sport; runPlanId: number | null; id: number; day: string; ts: string; title: string; meta: string; detail: string }
   | { kind: "skipped"; id: string; day: string; ts: string; title: string; meta: string; detail: string };
 
 /** Alle Kraft-Einheiten und Läufe, neueste zuerst. */
@@ -52,7 +55,7 @@ async function loadItems(limit?: number): Promise<Item[]> {
         hr += z === "in" ? ` · Zone ${r.hrZone} ✓` : z === "high" ? " · zu hoch" : " · unter der Zone";
       }
       return {
-        kind: "run", id: r.id!, day: r.date, ts: r.date + "T12:00:00", title: `${sportLabel(r.sport)}${style}, ${fmtDistance(r.sport, r.km)}`,
+        kind: "run", sport: r.sport, runPlanId: r.runPlanId ?? null, id: r.id!, day: r.date, ts: r.date + "T12:00:00", title: `${sportLabel(r.sport)}${style}, ${fmtDistance(r.sport, r.km)}`,
         meta: `${niceDate(r.date)}, ${clock(r.seconds)}${t ? `, ${t.value} ${t.unit}` : ""}${hr}`, detail: [r.intervals ? describeIntervals(r.sport, r.intervals, r.pauseSeconds ?? null) : "", r.note ?? ""].filter(Boolean).join(" · "),
       };
     }),
@@ -92,16 +95,23 @@ function Row({ item }: { item: Item }) {
   );
 }
 
-export function HistoryList({ limit, empty }: { limit?: number; empty: ReactNode }) {
-  const items = useLiveQuery(() => loadItems(limit), [limit]);
+/** `runPlanId`: nur Einheiten dieser Ausdauer-Art. */
+export function HistoryList({ limit, runPlanId, empty }: { limit?: number; runPlanId?: number; empty: ReactNode }) {
+  const items = useLiveQuery(async () => {
+    const list = await loadItems(limit);
+    return runPlanId ? list.filter((i) => i.kind === "run" && i.runPlanId === runPlanId) : list;
+  }, [limit, runPlanId]);
   if (!items) return null;
   if (!items.length) return <>{empty}</>;
   return <Card><ul className="divide-y divide-line">{items.map((i) => <Row key={i.kind + i.id} item={i} />)}</ul></Card>;
 }
 
-export function History() {
-  const items = useLiveQuery(() => loadItems(), []);
-  if (!items) return null;
+export function History({ filter = "" }: { filter?: string }) {
+  const all = useLiveQuery(() => loadItems(), []);
+  if (!all) return null;
+  const filters = historyFilters(all);
+  const active = filters.some(([k]) => k === filter) ? filter : "";
+  const items = filterHistory(all, active);
   const months: [string, Item[]][] = [];
   for (const i of items) {
     const m = monthLabel(i.day);
@@ -109,8 +119,16 @@ export function History() {
     months[months.length - 1][1].push(i);
   }
   return (
-    <div>
-      <Header title="Verlauf" />
+    <ProgressPage tab="history">
+      {filters.length > 0 && (
+        <div role="radiogroup" aria-label="Einheiten filtern" className="flex flex-wrap gap-2">
+          {filters.map(([k, l]) => (
+            // Steht in der Adresse, damit „Zurück“ aus einer Einheit wieder die gefilterte Liste zeigt
+            <button key={k} type="button" role="radio" aria-checked={active === k} onClick={() => navigate(k ? `history?filter=${k}` : "history", true)}
+              className={`min-h-10 rounded-full border px-3.5 text-sm font-medium ${active === k ? "border-plate bg-tint text-plate-ink" : "border-line bg-surface text-soft"}`}>{l}</button>
+          ))}
+        </div>
+      )}
       {!items.length && <Empty>Hier erscheinen alle Trainings und Läufe, sobald du welche einträgst.</Empty>}
       {months.map(([m, list]) => (
         <section key={m}>
@@ -118,7 +136,7 @@ export function History() {
           <Card><ul className="divide-y divide-line">{list.map((i) => <Row key={i.kind + i.id} item={i} />)}</ul></Card>
         </section>
       ))}
-    </div>
+    </ProgressPage>
   );
 }
 

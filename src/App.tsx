@@ -10,6 +10,7 @@ import { Home } from "./screens/Home";
 import { History, SessionDetail } from "./screens/History";
 import { Routines, RoutineEdit } from "./screens/Routines";
 import { Exercises, ExerciseDetail } from "./screens/Exercises";
+import { EnduranceDetail, EnduranceOverview } from "./screens/Endurance";
 import { Workout } from "./screens/Workout";
 import { RunForm } from "./screens/RunForm";
 import { RunPlanEdit } from "./screens/RunPlanEdit";
@@ -20,10 +21,10 @@ import { Setup } from "./screens/Setup";
 import { Tour } from "./screens/Tour";
 
 const TABS = [
-  ["home", "Start"], ["routines", "Pläne"], ["exercises", "Übungen"], ["history", "Verlauf"], ["profile", "Ich"],
+  ["home", "Start"], ["routines", "Pläne"], ["history", "Fortschritt"], ["profile", "Ich"],
 ] as const;
 // Welcher Tab bei Unterseiten hervorgehoben wird
-const PARENT: Record<string, string> = { routine: "routines", exercise: "exercises", session: "history", run: "home", runplan: "routines", week: "home" };
+const PARENT: Record<string, string> = { routine: "routines", exercises: "history", exercise: "history", endurance: "history", session: "history", run: "home", runplan: "routines", week: "home" };
 
 export function App() {
   const { name, params } = useRoute();
@@ -54,7 +55,8 @@ export function App() {
     case "runplan": screen = <RunPlanEdit id={id!} key={id} />; break;
     case "exercises": screen = <Exercises />; break;
     case "exercise": screen = <ExerciseDetail id={id!} key={id} />; break;
-    case "history": screen = <History />; break;
+    case "history": screen = <History filter={params.filter} />; break;
+    case "endurance": screen = id ? <EnduranceDetail id={id} key={id} /> : <EnduranceOverview />; break;
     case "session": screen = <SessionDetail id={id!} key={id} />; break;
     case "run": screen = <RunForm id={id} itemId={params.item} key={id ?? params.item ?? "new"} />; break;
     case "profile": screen = <Profile />; break;
@@ -63,7 +65,8 @@ export function App() {
     case "tour": screen = <Tour from={params.from} />; break;
     default: screen = <Home />;
   }
-  const active = PARENT[name] ?? name;
+  // Einen gespeicherten Eintrag öffnet man aus dem Fortschritt, einen neuen vom Start
+  const active = name === "run" && id ? "history" : PARENT[name] ?? name;
   const hideNav = name === "workout" || name === "setup" || name === "tour";
   useEffect(() => { document.documentElement.dataset.nav = hideNav ? "off" : "on"; }, [hideNav]);
 
@@ -82,7 +85,7 @@ export function App() {
               <span>Training läuft: {draft.routineName ?? "Freies Training"}</span><span>Weiter</span>
             </button>
           )}
-          <div className="mx-auto grid max-w-xl grid-cols-5">
+          <div className="mx-auto grid max-w-xl grid-cols-4">
             {TABS.map(([r, label]) => (
               <button key={r} type="button" aria-current={active === r ? "page" : undefined} onClick={() => navigate(r)}
                 className={`min-h-12 border-t-2 text-sm font-medium ${active === r ? "border-plate text-plate-ink font-semibold" : "border-transparent text-soft"}`}>
