@@ -2,27 +2,37 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useMemo, useState } from "react";
 import { db, MUSCLE_GROUPS } from "../db/db";
 import { exerciseInUse } from "../db/repo";
+import type { Exercise } from "../db/types";
 import { Button, Card, Empty, Header, Input, Section, Select, toast } from "../components/ui";
 import { LineChart } from "../components/LineChart";
 import { fmt, niceDate } from "../lib/format";
 import { estimatedOneRepMax } from "../lib/progression";
+import { splitExercises } from "../lib/progress";
 import { navigate } from "../lib/router";
+import { ProgressPage } from "./Progress";
 import { BufferedText } from "./Routines";
 
 export function Exercises() {
   const exercises = useLiveQuery(() => db.exercises.toArray(), []);
-  const trained = useLiveQuery(async () => new Set((await db.loggedExercises.toArray()).map((l) => l.exerciseId)), []);
+  // Letztes Training und schwerster Arbeitssatz je Übung
+  const stats = useLiveQuery(async () => {
+    const m = new Map<number, { last: string; best: number }>();
+    for (const s of await db.loggedSets.toArray()) {
+      const o = m.get(s.exerciseId);
+      m.set(s.exerciseId, { last: o && o.last > s.performedAt ? o.last : s.performedAt, best: Math.max(o?.best ?? 0, s.isWarmup ? 0 : s.weight) });
+    }
+    return m;
+  }, []);
   const [q, setQ] = useState("");
   const [group, setGroup] = useState("");
   const [newGroup, setNewGroup] = useState<string>(MUSCLE_GROUPS[0]);
 
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return (exercises ?? [])
-      .filter((e) => (!t || e.name.toLowerCase().includes(t)) && (!group || e.muscleGroup === group))
-      .sort((a, b) => a.name.localeCompare(b.name, "de"));
-  }, [exercises, q, group]);
-  if (!exercises) return null;
+    const hits = (exercises ?? []).filter((e) => (!t || e.name.toLowerCase().includes(t)) && (!group || e.muscleGroup === group));
+    return splitExercises(hits, new Map([...(stats ?? [])].map(([id, s]) => [id, s.last])));
+  }, [exercises, stats, q, group]);
+  if (!exercises || !stats) return null;
 
   const exact = exercises.some((e) => e.name.toLowerCase() === q.trim().toLowerCase());
   const create = async () => {
@@ -32,9 +42,27 @@ export function Exercises() {
     navigate(`exercise/${id}`);
   };
 
+  const rows = (items: Exercise[]) => (
+    <Card><ul className="divide-y divide-line">
+      {items.map((e) => {
+        const st = stats.get(e.id!);
+        return (
+          <li key={e.id}>
+            <button type="button" onClick={() => navigate(`exercise/${e.id}`)} className="flex min-h-13 w-full items-center gap-3 px-4 py-2 text-left hover:bg-surface-2/60">
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">{e.name}</span>
+                {st && <span className="block text-xs text-soft tnum">zuletzt {niceDate(st.last)}{st.best > 0 ? ` · Bestwert ${fmt(st.best, 2)} kg` : ""}</span>}
+              </span>
+              <span className="text-xs text-soft">{e.custom ? "eigene · " : ""}{e.muscleGroup}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul></Card>
+  );
+
   return (
-    <div>
-      <Header title="Übungen" />
+    <ProgressPage tab="exercises">
       <div className="grid grid-cols-[1fr_8.5rem] gap-2">
         <Input type="search" placeholder="Suchen oder neu anlegen" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Übungen durchsuchen" />
         <Select aria-label="Nach Muskelgruppe filtern" value={group} onChange={setGroup} options={[["", "Alle"], ...MUSCLE_GROUPS.map((g) => [g, g] as [string, string])]} />
@@ -48,19 +76,10 @@ export function Exercises() {
           </div>
         </div>
       )}
-      {list.length > 0 && <Card className="mt-3"><ul className="divide-y divide-line">
-        {list.map((e) => (
-          <li key={e.id}>
-            <button type="button" onClick={() => navigate(`exercise/${e.id}`)} className="flex min-h-13 w-full items-center gap-3 px-4 py-2 text-left hover:bg-surface-2/60">
-              <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${trained?.has(e.id!) ? "bg-plate" : "border border-line"}`} aria-hidden />
-              <span className="flex-1 text-sm font-medium">{e.name}</span>
-              <span className="text-xs text-soft">{e.custom ? "eigene · " : ""}{e.muscleGroup}</span>
-            </button>
-          </li>
-        ))}
-      </ul></Card>}
-      {!list.length && !q && <Empty>Keine Übungen in dieser Gruppe.</Empty>}
-    </div>
+      {list.trained.length > 0 && <Section title="Deine Übungen">{rows(list.trained)}</Section>}
+      {list.rest.length > 0 && <Section title={list.trained.length ? "Weitere Übungen" : "Alle Übungen"}>{rows(list.rest)}</Section>}
+      {!list.trained.length && !list.rest.length && !q && <div className="mt-4"><Empty>Keine Übungen in dieser Gruppe.</Empty></div>}
+    </ProgressPage>
   );
 }
 

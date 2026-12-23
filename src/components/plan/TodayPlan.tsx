@@ -18,54 +18,68 @@ import { Button, Card, Empty, Section, Sheet, toast } from "../ui";
 import { planAction } from "./actions";
 import { Marker } from "./Marker";
 import { itemName, usePlanNames, type PlanNames } from "./names";
+import { ExtraSheet } from "./ExtraSheet";
 import { OverdueBanner } from "./OverdueBanner";
 import { WeekPreview } from "./WeekPreview";
 
-export function TodayPlan({ today }: { today: string }) {
+/** `running`: Termin des laufenden Trainings (null = ohne Termin), undefined = es läuft keins. */
+export function TodayPlan({ today, running }: { today: string; running?: string | null }) {
   const names = usePlanNames();
   const days = useLiveQuery(() => db.planDays.where("date").between(addDays(today, -60), addDays(today, HORIZON_DAYS + 30), true, true).toArray(), [today]);
-  const [sheet, setSheet] = useState<null | "pause" | "other">(null);
+  const [sheet, setSheet] = useState<null | "pause" | "other" | "extra">(null);
   if (!days || !names) return null;
 
   const todayDay = days.find((d) => d.date === today);
-  const open = openItems(todayDay);
+  const planned = openItems(todayDay);
+  // Das laufende Training steht schon als eigene Karte darüber
+  const open = planned.filter((i) => i.id !== running);
   const late = overdue(days, today);
-  const next = days.filter((d) => d.date > today && openItems(d).length).slice(0, 2);
+  const busy = running !== undefined;
 
   return (
     <>
-      {late.length > 0 && <OverdueBanner days={late} today={today} names={names} />}
-      <Section title="Heute">
+      {!busy && late.length > 0 && <OverdueBanner days={late} today={today} names={names} />}
+      <Section title="Heute" action={<button type="button" className="-my-2 min-h-11 text-sm font-semibold text-plate-ink" onClick={() => setSheet("extra")}>+ Einheit</button>}>
         {open.length
           ? <div className="grid gap-2">{open.map((i) => <TodayCard key={i.id} item={i} names={names} />)}</div>
-          : <Empty>{emptyText(todayDay)}</Empty>}
-        <div className={`mt-2 grid gap-2 ${open.length ? "grid-cols-3" : "grid-cols-2"}`}>
+          : busy ? <p className="text-sm text-soft">{planned.length ? "Sonst steht heute nichts an." : "Nach Plan steht heute nichts mehr an."}</p>
+            : <Empty>{emptyText(todayDay)}</Empty>}
+        {/* Während eines Trainings keine Planänderungen für heute: Der Termin hängt am laufenden Training */}
+        {!busy && <div className={`mt-2 grid gap-2 ${open.length ? "grid-cols-3" : "grid-cols-2"}`}>
           {open.length > 0 && <Button className="px-2" onClick={() => setSheet("pause")}>Heute Pause</Button>}
           <Button className="px-2" onClick={() => setSheet("other")}>Was anderes</Button>
           <Button className="px-2" onClick={() => navigate("week")}>Woche ändern</Button>
-        </div>
+        </div>}
       </Section>
-
-      {next.length > 0 && (
-        <Section title="Als Nächstes" action={<button type="button" className="text-sm font-semibold text-plate-ink" onClick={() => navigate("week")}>Ganze Woche</button>}>
-          <Card>
-            <ul className="divide-y divide-line">
-              {next.map((d) => (
-                <li key={d.date} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                  <span className="w-20 shrink-0 text-xs text-soft">{niceDate(d.date)}</span>
-                  <span className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-                    {openItems(d).map((i) => <span key={i.id} className="inline-flex items-center gap-1.5 font-medium"><Marker kind={i.ref.kind} status="planned" />{itemName(names, i)}</span>)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        </Section>
-      )}
 
       <PauseSheet open={sheet === "pause"} onClose={() => setSheet(null)} today={today} days={days} names={names} />
       <OtherSheet open={sheet === "other"} onClose={() => setSheet(null)} today={today} days={days} names={names} />
+      <ExtraSheet open={sheet === "extra"} onClose={() => setSheet(null)} names={names} planned={planned} />
     </>
+  );
+}
+
+/** Die nächsten zwei Tage mit Training. */
+export function NextUp({ today }: { today: string }) {
+  const names = usePlanNames();
+  const days = useLiveQuery(() => db.planDays.where("date").between(addDays(today, 1), addDays(today, HORIZON_DAYS + 30), true, true).toArray(), [today]);
+  const next = (days ?? []).filter((d) => openItems(d).length).slice(0, 2);
+  if (!names || !next.length) return null;
+  return (
+    <Section title="Als Nächstes" action={<button type="button" className="text-sm font-semibold text-plate-ink" onClick={() => navigate("week")}>Ganze Woche</button>}>
+      <Card>
+        <ul className="divide-y divide-line">
+          {next.map((d) => (
+            <li key={d.date} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+              <span className="w-20 shrink-0 text-xs text-soft">{niceDate(d.date)}</span>
+              <span className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                {openItems(d).map((i) => <span key={i.id} className="inline-flex items-center gap-1.5 font-medium"><Marker kind={i.ref.kind} status="planned" />{itemName(names, i)}</span>)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </Section>
   );
 }
 
@@ -108,7 +122,7 @@ function TodayCard({ item, names }: { item: PlanItem; names: PlanNames }) {
   }
   const routineId = item.ref.id;
   const start = async () => {
-    if (await db.drafts.get("current")) { navigate("workout"); return; }
+    if (await db.drafts.get("current")) { toast("Es läuft schon ein Training."); navigate("workout"); return; }
     await startWorkout(routineId, db, { planItemId: item.id });
     navigate("workout");
   };
@@ -200,11 +214,6 @@ function OtherSheet({ open, onClose, today, days, names }: SheetProps) {
       else if (await planAction((d) => (shift ? pullForward(d, today, pick.day) : swapDays(d, today, pick.day)), shift ? "Vorgezogen, der Rest rückt nach" : "Getauscht")) close();
     } finally { setBusy(false); }
   };
-  const free = async () => {
-    if (!(await db.drafts.get("current"))) await startWorkout(null, db, { planItemId: null });
-    close();
-    navigate("workout");
-  };
   const row = (key: string, checked: boolean, onClick: () => void, label: ReactNode, children: ReactNode) => (
     <li key={key}>
       <button type="button" role="radio" aria-checked={checked} onClick={onClick}
@@ -261,10 +270,6 @@ function OtherSheet({ open, onClose, today, days, names }: SheetProps) {
       </label>
 
       {!pickedRef && go}
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <Button onClick={free}>Freies Training</Button>
-        <Button onClick={() => { close(); navigate("run"); }}>Ausdauer ohne Plan</Button>
-      </div>
     </Sheet>
   );
 }

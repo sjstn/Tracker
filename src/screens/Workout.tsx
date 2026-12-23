@@ -12,6 +12,7 @@ import { clock, fmt, fmtInput, niceDate } from "../lib/format";
 import { pressKey, stepValue } from "../lib/keypad";
 import { progressionDefaults, resolveProgression, suggestWorkingSet } from "../lib/progression";
 import { navigate } from "../lib/router";
+import { setLabels } from "../lib/setLabels";
 
 export function Workout() {
   const stored = useLiveQuery(async () => (await db.drafts.get("current")) ?? null, []);
@@ -194,7 +195,7 @@ export function Workout() {
         <div data-keypad className="sticky bottom-0 z-30 -mx-4 mt-auto border-t border-line bg-surface/95 shadow-[0_-4px_12px_rgb(0_0_0/0.04)] backdrop-blur"
           style={{ paddingBottom: "calc(var(--safe-bottom) + 0.75rem)" }}>
           {draft.restEndsAt && <RestTimer endsAt={draft.restEndsAt} onChange={(t) => update((d) => { d.restEndsAt = t; })} />}
-          {active && <Keypad title={`${names.get(draft.exercises[active.xi].exerciseId)?.name ?? "Übung"} · Satz ${setLabel(draft.exercises[active.xi], active.si)} · ${active.field === "weight" ? "kg" : "Wdh."}`}
+          {active && <Keypad title={`${names.get(draft.exercises[active.xi].exerciseId)?.name ?? "Übung"} · Satz ${setLabels(draft.exercises[active.xi].sets)[active.si]} · ${active.field === "weight" ? "kg" : "Wdh."}`}
             decimal={active.field === "weight"} last={active.field === "reps"}
             onKey={keyIn} onStep={stepIn} onNext={nextIn} onClose={() => setEntry(null)} />}
           <KeypadKeys enabled={!!active} onKey={keyIn} onNext={nextIn} onClose={() => setEntry(null)} />
@@ -261,10 +262,6 @@ function ReorderRow({ x, name, onUp, onDown }: { x: DraftExercise; name: string;
 
 type Entry = { key: string; si: number; field: "weight" | "reps"; fresh: boolean };
 
-/** "A" für Aufwärmsätze, sonst die Nummer unter den Arbeitssätzen. */
-const setLabel = (x: DraftExercise, si: number) =>
-  x.sets[si].isWarmup ? "A" : String(x.sets.slice(0, si + 1).filter((s) => !s.isWarmup).length);
-
 /** Hardware-Tastatur bedient das Zahlenfeld mit, ein Tipp daneben schließt es. */
 function KeypadKeys({ enabled, onKey, onNext, onClose }: { enabled: boolean; onKey: (k: string) => void; onNext: () => void; onClose: () => void }) {
   useEffect(() => {
@@ -311,7 +308,6 @@ function ExerciseCard({ x, name, active, onOpen, onToggle, onAddSet, onRemoveSet
   onAddSet: () => void; onRemoveSet: () => void; onRemove: () => void; onSort?: () => void; onInfo: () => void;
 }) {
   const [menu, setMenu] = useState(false);
-  let working = 0;
   const allDone = x.sets.length > 0 && x.sets.every((s) => s.completed);
   return (
     <section id={`ex-${x.key}`} className={`mb-3 scroll-mt-16 rounded-xl border bg-surface p-3 shadow-sm ${allDone ? "border-ok/60 ring-1 ring-ok/30" : "border-line"}`}>
@@ -330,7 +326,7 @@ function ExerciseCard({ x, name, active, onOpen, onToggle, onAddSet, onRemoveSet
         <span className="text-center">Satz</span><span>kg</span><span>Wdh.</span><span />
       </div>
       {x.sets.map((s, si) => {
-        const label = s.isWarmup ? "A" : String(++working);
+        const label = setLabels(x.sets)[si];
         return (
           <div key={si} className="mt-1.5">
             <div className={`grid grid-cols-[2rem_1fr_1fr_3rem] items-center gap-2 ${s.completed ? "opacity-70" : ""}`}>
@@ -359,7 +355,6 @@ function ExerciseCard({ x, name, active, onOpen, onToggle, onAddSet, onRemoveSet
 /** Wie sah das letzte Training dieser Übung aus? Alle Sätze, ohne das Training zu verlassen. */
 function LastTimeSheet({ exerciseId, name, onClose }: { exerciseId: number | null; name: string; onClose: () => void }) {
   const last = useLiveQuery(async () => (exerciseId ? lastSessionSets(exerciseId) : null), [exerciseId]);
-  let working = 0;
   return (
     <Sheet open={exerciseId !== null} onClose={onClose} title={name}>
       {last === undefined ? null : !last ? (
@@ -369,8 +364,8 @@ function LastTimeSheet({ exerciseId, name, onClose }: { exerciseId: number | nul
           <p className="text-sm text-soft">Letztes Mal: {niceDate(last.performedAt)}</p>
           <div className="mt-3 grid grid-cols-[2.5rem_6rem_1fr] gap-x-2 gap-y-1.5 text-sm">
             <span className="text-center text-xs text-soft">Satz</span><span className="text-xs text-soft">kg</span><span className="text-xs text-soft">Wdh.</span>
-            {last.sets.map((s) => {
-              const label = s.isWarmup ? "A" : String(++working);
+            {last.sets.map((s, i) => {
+              const label = setLabels(last.sets)[i];
               return [
                 <span key={`l${s.id}`} className={`text-center font-semibold ${s.isWarmup ? "text-soft" : ""}`}>{label}</span>,
                 <span key={`w${s.id}`} className="font-semibold tnum">{fmt(s.weight, 2)}</span>,

@@ -61,7 +61,7 @@ export function Tour({ from }: { from?: string }) {
 const CARD: Record<TourCardId, { title: string; text: string; sketch: ReactNode }> = {
   plan: {
     title: "Plan anlegen",
-    text: "Unter „Pläne“ gibst du deinem Krafttraining einen Namen, z. B. Push oder Ganzkörper A, und tippst auf „Anlegen“.",
+    text: "Unter „Pläne“ → „Trainings“ tippst du auf „+ Neu“ und gibst deinem Krafttraining einen Namen, z. B. Push oder Ganzkörper A.",
     sketch: (
       <>
         <Mock className="flex items-center justify-between px-3 py-2.5">
@@ -104,7 +104,7 @@ const CARD: Record<TourCardId, { title: string; text: string; sketch: ReactNode 
   },
   endurance: {
     title: "Ausdauer-Art anlegen",
-    text: "Unter „Pläne“ → „Ausdauer“ legst du z. B. „Rad Zone 2“ an: Sportart, Ziel als Dauer oder Distanz, Pulszone und wie das Ziel steigen soll.",
+    text: "Unter „Pläne“ → „Trainings“ legst du mit „+ Neu“ z. B. „Rad Zone 2“ an: Sportart, Ziel als Dauer oder Distanz, Pulszone und wie das Ziel steigen soll.",
     sketch: (
       <Mock className="divide-y divide-line">
         {[["Zone 2", "Laufen", "45 min · Zone 2: 114–133"], ["Rad Zone 2", "Rad indoor", "50 min · Zone 2: 114–133"]].map(([n, s, t]) => (

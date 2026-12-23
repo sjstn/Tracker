@@ -10,6 +10,9 @@ import { Home } from "./screens/Home";
 import { History, SessionDetail } from "./screens/History";
 import { Routines, RoutineEdit } from "./screens/Routines";
 import { Exercises, ExerciseDetail } from "./screens/Exercises";
+import { EnduranceDetail, EnduranceOverview } from "./screens/Endurance";
+import { SettingsPage } from "./screens/Settings";
+import { Trainings } from "./screens/Trainings";
 import { Workout } from "./screens/Workout";
 import { RunForm } from "./screens/RunForm";
 import { RunPlanEdit } from "./screens/RunPlanEdit";
@@ -20,10 +23,10 @@ import { Setup } from "./screens/Setup";
 import { Tour } from "./screens/Tour";
 
 const TABS = [
-  ["home", "Start"], ["routines", "Pläne"], ["exercises", "Übungen"], ["history", "Verlauf"], ["profile", "Ich"],
+  ["home", "Start"], ["routines", "Pläne"], ["history", "Fortschritt"], ["profile", "Ich"],
 ] as const;
 // Welcher Tab bei Unterseiten hervorgehoben wird
-const PARENT: Record<string, string> = { routine: "routines", exercise: "exercises", session: "history", run: "home", runplan: "routines", week: "home" };
+const PARENT: Record<string, string> = { settings: "profile", trainings: "routines", routine: "routines", exercises: "history", exercise: "history", endurance: "history", session: "history", run: "home", runplan: "routines", week: "home" };
 
 export function App() {
   const { name, params } = useRoute();
@@ -50,20 +53,24 @@ export function App() {
   switch (name) {
     case "workout": screen = <Workout />; break;
     case "routines": screen = <Routines />; break;
+    case "trainings": screen = <Trainings />; break;
     case "routine": screen = <RoutineEdit id={id!} key={id} />; break;
     case "runplan": screen = <RunPlanEdit id={id!} key={id} />; break;
     case "exercises": screen = <Exercises />; break;
     case "exercise": screen = <ExerciseDetail id={id!} key={id} />; break;
-    case "history": screen = <History />; break;
+    case "history": screen = <History filter={params.filter} />; break;
+    case "endurance": screen = id ? <EnduranceDetail id={id} key={id} /> : <EnduranceOverview />; break;
     case "session": screen = <SessionDetail id={id!} key={id} />; break;
-    case "run": screen = <RunForm id={id} itemId={params.item} key={id ?? params.item ?? "new"} />; break;
+    case "run": screen = <RunForm id={id} itemId={params.item} planId={Number(params.plan) || undefined} key={id ?? params.item ?? params.plan ?? "new"} />; break;
+    case "settings": screen = <SettingsPage page={params.id} key={params.id} />; break;
     case "profile": screen = <Profile />; break;
     case "week": screen = <Week />; break;
     case "setup": screen = <Setup startAt={params.step} key={params.step ?? "all"} />; break;
     case "tour": screen = <Tour from={params.from} />; break;
     default: screen = <Home />;
   }
-  const active = PARENT[name] ?? name;
+  // Einen gespeicherten Eintrag öffnet man aus dem Fortschritt, einen neuen vom Start
+  const active = name === "run" && id ? "history" : PARENT[name] ?? name;
   const hideNav = name === "workout" || name === "setup" || name === "tour";
   useEffect(() => { document.documentElement.dataset.nav = hideNav ? "off" : "on"; }, [hideNav]);
 
@@ -76,13 +83,13 @@ export function App() {
         <nav aria-label="Hauptnavigation" className="shrink-0 border-t border-line bg-surface"
           // Wie die iOS-Tab-Leiste: Beschriftung knapp über dem Home-Balken, nicht den vollen Sicherheitsabstand darunter
           style={{ paddingBottom: "max(0.5rem, calc(var(--safe-bottom) - 1.125rem))" }}>
-          {draft && (
+          {draft && name !== "home" && (
             <button type="button" onClick={() => navigate("workout")}
               className="flex w-full items-center justify-between bg-plate px-4 py-2 text-sm font-semibold text-white">
               <span>Training läuft: {draft.routineName ?? "Freies Training"}</span><span>Weiter</span>
             </button>
           )}
-          <div className="mx-auto grid max-w-xl grid-cols-5">
+          <div className="mx-auto grid max-w-xl grid-cols-4">
             {TABS.map(([r, label]) => (
               <button key={r} type="button" aria-current={active === r ? "page" : undefined} onClick={() => navigate(r)}
                 className={`min-h-12 border-t-2 text-sm font-medium ${active === r ? "border-plate text-plate-ink font-semibold" : "border-transparent text-soft"}`}>

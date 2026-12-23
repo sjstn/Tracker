@@ -83,8 +83,12 @@ export function WeekStrip({ today, planActive }: { today: string; planActive: bo
 
   return (
     <>
-      <div className="flex items-center gap-2">
-        <h1 className="flex-1 text-2xl font-semibold tracking-tight" aria-live="polite">{weekLabel(shown, today)}</h1>
+      <div className="mt-6 flex items-center gap-2">
+        <h2 className="flex-1 text-base font-semibold" aria-live="polite">{weekLabel(shown, today)}</h2>
+        {/* In der Kopfzeile statt darunter: Ein Link, der beim Wischen auftaucht, darf die Seite nicht verschieben */}
+        {planActive && isNext && (
+          <button type="button" aria-label="Nächste Woche ändern" onClick={() => navigate("week?focus=next")} className="h-10 px-2 text-sm font-semibold text-plate-ink">Ändern</button>
+        )}
         <button type="button" aria-label="Vorherige Woche" disabled={page <= 0} onClick={() => go(page - 1)}
           className="h-10 w-10 rounded-lg text-2xl text-soft hover:bg-surface-2 disabled:opacity-25">‹</button>
         <button type="button" aria-label="Nächste Woche" disabled={page >= weeks.length - 1} onClick={() => go(page + 1)}
@@ -95,7 +99,7 @@ export function WeekStrip({ today, planActive }: { today: string; planActive: bo
         onTouchStart={() => { touching.current = true; window.clearTimeout(settle.current); }}
         onTouchEnd={() => { touching.current = false; scheduleSnap(); }}
         onTouchCancel={() => { touching.current = false; scheduleSnap(); }}
-        className="no-scrollbar -mx-4 mt-3 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
+        className="no-scrollbar -mx-4 mt-1 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
         style={{ touchAction: "pan-x pan-y" }}>
         {weeks.map((monday) => (
           <div key={monday} className="w-full shrink-0 snap-start snap-always px-4" role="group" aria-label={weekLabel(monday, today)}>
@@ -103,12 +107,6 @@ export function WeekStrip({ today, planActive }: { today: string; planActive: bo
           </div>
         ))}
       </div>
-
-      {/* Platz immer freihalten: Ein Link, der beim Wischen auftaucht, verschiebt die Seite und stört das Einrasten */}
-      {planActive && (
-        <button type="button" onClick={() => navigate("week?focus=next")} tabIndex={isNext ? 0 : -1} aria-hidden={!isNext}
-          className={`mt-2 min-h-6 text-sm font-semibold text-plate-ink ${isNext ? "" : "invisible"}`}>Nächste Woche ändern</button>
-      )}
     </>
   );
 }

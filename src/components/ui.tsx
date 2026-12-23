@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
-import { back } from "../lib/router";
+import { back, navigate } from "../lib/router";
 
 type Variant = "primary" | "plate" | "track" | "ghost" | "danger" | "quiet";
 const variants: Record<Variant, string> = {
@@ -169,6 +169,19 @@ export function Toaster() {
 /** Weiße Karte mit feinem Rand – das Grundelement im Filament-Stil. */
 export function Card({ className = "", children }: { className?: string; children: ReactNode }) {
   return <div className={`rounded-xl border border-line bg-surface shadow-sm ${className}`}>{children}</div>;
+}
+
+/** Unterseiten eines Tabs. Ersetzt den Eintrag im Verlauf, damit „Zurück“ nicht durch die Umschalter läuft. */
+export function PageTabs<T extends string>({ label, tabs, active }: { label: string; tabs: readonly (readonly [T, string])[]; active: T }) {
+  return (
+    <nav aria-label={label} className="mb-4 grid gap-0.5 rounded-lg bg-surface-2 p-0.5 text-sm font-medium"
+      style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+      {tabs.map(([to, l]) => (
+        <button key={to} type="button" aria-current={active === to ? "page" : undefined} onClick={() => to !== active && navigate(to, true)}
+          className={`min-h-10 rounded-md px-1 ${active === to ? "bg-surface shadow-sm" : "text-soft"}`}>{l}</button>
+      ))}
+    </nav>
+  );
 }
 
 /** Segment-Schalter als Radiogruppe, z. B. Sportart oder Zielart. */

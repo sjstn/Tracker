@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
-import { AppDB, DEFAULT_SETTINGS, getSettings } from "./db";
+import { AppDB, DEFAULT_SETTINGS, getSettings, saveSettings } from "./db";
 
 describe("Einstellungen für den Assistenten", () => {
   it("haben Standardwerte, auch bei alten Einträgen", async () => {
@@ -30,5 +30,12 @@ describe("Einstellungen für den Assistenten", () => {
     const s = await getSettings(db);
     s.weekTemplate[0].push({ kind: "routine", id: 1 });
     expect(DEFAULT_SETTINGS.weekTemplate[0]).toEqual([]);
+  });
+
+  it("zwei schnelle Änderungen überschreiben sich nicht gegenseitig", async () => {
+    const db = new AppDB("settings-" + Math.random());
+    await db.open();
+    await Promise.all([saveSettings({ heightCm: 182 }, db), saveSettings({ maxHr: 190 }, db)]);
+    expect(await getSettings(db)).toMatchObject({ heightCm: 182, maxHr: 190 });
   });
 });

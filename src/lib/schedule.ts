@@ -164,16 +164,18 @@ export function replaceToday(days: PlanDay[], today: string, item: PlanItem, how
   return out.sort(byDate);
 }
 
-export function moveItem(days: PlanDay[], itemId: string, target: string, how: "add" | "swap", today: string): PlanDay[] {
+/** `running`: Termin des laufenden Trainings, der bleibt immer an seinem Tag. */
+export function moveItem(days: PlanDay[], itemId: string, target: string, how: "add" | "swap", today: string, running?: string | null): PlanDay[] {
   const out = copy(days);
   const src = out.find((d) => d.items.some((i) => i.id === itemId && isOpen(i)));
   const dst = index(out).get(target);
-  if (!src || !dst || src.date === target || target < today || src.date < today) return copy(days);
+  if (!src || !dst || itemId === running || src.date === target || target < today || src.date < today) return copy(days);
   const item = src.items.find((i) => i.id === itemId)!;
   src.items = src.items.filter((i) => i.id !== itemId);
   if (how === "swap") {
-    src.items.push(...openItems(dst));
-    dst.items = keptItems(dst);
+    const moving = openItems(dst).filter((i) => i.id !== running);
+    src.items.push(...moving);
+    dst.items = dst.items.filter((i) => !moving.includes(i));
   }
   dst.items.push(item);
   return out;

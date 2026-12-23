@@ -1,16 +1,14 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { db } from "../db/db";
 import { deleteRunPlan, refInUse } from "../db/schedule";
-import type { HrZone, Sport } from "../db/types";
+import type { HrZone, RunPlan, Sport } from "../db/types";
 import { Button, Empty, Field, Header, Input, NumberInput, Segments, toast } from "../components/ui";
-import { EnduranceHistory } from "../components/EnduranceHistory";
 import { IntervalList, PauseFields } from "../components/IntervalList";
 import { useMaxHr } from "../components/useMaxHr";
 import { NO_ZONES_HINT, zoneRange } from "../lib/hrZones";
-import { progressionReset } from "../lib/endurance";
-import { blankRow } from "../lib/intervals";
-import { formFromRunPlan, hasNumericTarget, runPlanFromForm, validateRunPlan, type RunPlanForm } from "../lib/runTarget";
+import { planPatch, switchTarget, type KeptTargets } from "../lib/planAutosave";
+import { formFromRunPlan, hasNumericTarget, validateRunPlan, type RunPlanForm } from "../lib/runTarget";
 import { back, navigate } from "../lib/router";
 import { SPORTS, SWIM_STYLES } from "../lib/sports";
 
@@ -19,54 +17,87 @@ const ZONE_OPTIONS = [["", "keine"], ...([1, 2, 3, 4, 5] as const).map((z) => [`
 
 export function RunPlanEdit({ id }: { id: number }) {
   const plan = useLiveQuery(async () => (await db.runPlans.get(id)) ?? null, [id]);
-  const runs = useLiveQuery(() => db.runs.filter((r) => r.runPlanId === id).toArray(), [id]);
+  const entries = useLiveQuery(() => db.runs.filter((r) => r.runPlanId === id).count(), [id]);
   const maxHr = useMaxHr();
   const [f, setF] = useState<RunPlanForm | null>(null);
-  const [tried, setTried] = useState(false);
-  useEffect(() => { if (plan && !f) setF(formFromRunPlan(plan)); }, [plan, f]);
+  const [kept, setKept] = useState<KeptTargets>({});
+  const opened = useRef<RunPlan | null>(null);
+  const [changed, setChanged] = useState(false);
+  useEffect(() => { if (plan && !f) { opened.current = plan; setF(formFromRunPlan(plan)); } }, [plan, f]);
+
+  // Speichert kurz nach der letzten Änderung und beim Verlassen
+  const unsaved = useRef<RunPlanForm | null>(null);
+  const flush = async () => {
+    const form = unsaved.current;
+    unsaved.current = null;
+    if (!form) return;
+    try {
+      await db.transaction("rw", db.runPlans, async () => {
+        const saved = await db.runPlans.get(id);
+        if (saved) await db.runPlans.update(id, planPatch(saved, form, opened.current ?? saved));
+      });
+    } catch { toast("Konnte nicht gespeichert werden."); }
+  };
+  useEffect(() => {
+    if (!unsaved.current) return;
+    const t = window.setTimeout(flush, 500);
+    return () => window.clearTimeout(t);
+  }, [f]);
+  // Wird die App direkt nach der Eingabe weggewischt, läuft der Timer nicht mehr
+  useEffect(() => {
+    const hidden = () => { if (document.visibilityState === "hidden") flush(); };
+    document.addEventListener("visibilitychange", hidden);
+    window.addEventListener("pagehide", flush);
+    return () => { document.removeEventListener("visibilitychange", hidden); window.removeEventListener("pagehide", flush); flush(); };
+  }, [id]);
 
   if (plan === undefined) return null;
   if (!plan) return <div><Header title="Ausdauer-Art" onBack /><Empty>Diese Ausdauer-Art gibt es nicht mehr.</Empty></div>;
   if (!f) return null;
 
   const errors = validateRunPlan(f);
-  const shown = tried ? errors : {};
-  const set = (patch: Partial<RunPlanForm>) => setF({ ...f, ...patch });
+  const change = (next: RunPlanForm) => { unsaved.current = next; setChanged(true); setF(next); };
+  const set = (patch: Partial<RunPlanForm>) => change({ ...f, ...patch });
   const swim = f.sport === "swim";
-  const save = async () => {
-    setTried(true);
-    if (Object.keys(errors).length) return;
-    const next = runPlanFromForm(f);
-    await db.runPlans.update(id, { ...next, ...progressionReset(plan, next) });
-    toast("Gespeichert");
-    back("routines");
-  };
+  const missing = Object.values(errors)[0];
+  const mayLeave = () => !missing || !changed || confirm(`${missing} Bis dahin gilt das bisherige Ziel. Trotzdem verlassen?`);
+  const leave = () => { if (mayLeave()) back("trainings"); };
   const remove = async () => {
     const inUse = await refInUse({ kind: "runPlan", id });
     if (!confirm(inUse ? `„${plan.name}“ steckt in deiner Woche und wird dort entfernt. Löschen?` : `„${plan.name}“ löschen?`)) return;
+    unsaved.current = null;
     await deleteRunPlan(id);
     toast("Gelöscht");
-    navigate("routines", true);
+    navigate("trainings", true);
   };
-  const err = (k: keyof RunPlanForm) => shown[k] && <span className="mt-1 block text-xs text-danger">{shown[k]}</span>;
+  const err = (k: keyof RunPlanForm) => errors[k] && <span className="mt-1 block text-xs text-danger">{errors[k]}</span>;
   const unit = f.targetKind === "duration" ? "min" : swim ? "m" : "km";
   const range = f.hrZone && maxHr ? zoneRange(maxHr, Number(f.hrZone) as HrZone) : null;
 
   return (
     <div>
-      <Header title={plan.name} onBack />
-      {runs && <EnduranceHistory plan={plan} runs={runs} maxHr={maxHr ?? null} />}
-      <div className={`grid gap-4 ${runs?.length ? "mt-6" : ""}`}>
+      <Header title={plan.name} onBack={leave}
+        action={<button type="button" onClick={leave} className="min-h-11 px-2 text-sm font-semibold text-plate-ink">Fertig</button>} />
+      {!!entries && (
+        <button type="button" onClick={() => mayLeave() && navigate(`endurance/${id}`, true)}
+          className="mb-4 flex min-h-12 w-full items-center gap-3 rounded-xl border border-line bg-surface px-4 text-left text-sm shadow-sm">
+          <span className="flex-1 font-medium">Verlauf ansehen</span>
+          <span className="text-soft">{entries} {entries === 1 ? "Einheit" : "Einheiten"} ›</span>
+        </button>
+      )}
+      <div className="grid gap-4">
         <Field label="Name"><Input value={f.name} onChange={(e) => set({ name: e.target.value })} />{err("name")}</Field>
 
         <Segments label="Sportart" value={f.sport} options={SPORT_OPTIONS} cols={2}
-          onChange={(sport: Sport) => set({
-            sport, swimStyle: "",
-            // Distanzen passen nicht über Sportarten hinweg (km ↔ m), Pace gibt es nur beim Laufen
-            ...(f.targetKind === "distance" ? { target: "", increment: "", cap: "" } : {}),
-            intervals: f.intervals.map((r) => ({ ...r, dist: "" })),
-            ...(sport !== "run" ? { paceFrom: "", paceTo: "" } : {}),
-          })} />
+          onChange={(sport: Sport) => {
+            setKept(({ distance: _, ...rest }) => rest);
+            // Distanzen passen nicht über Sportarten hinweg (km ↔ m). Pace und Stil bleiben im Formular stehen,
+            // gespeichert werden sie nur bei der passenden Sportart
+            set({
+              sport, ...(f.targetKind === "distance" ? { target: "", increment: "", cap: "" } : {}),
+              intervals: f.intervals.map((r) => ({ ...r, dist: "" })),
+            });
+          }} />
 
         {swim && (
           <Segments label="Stil" value={f.swimStyle} cols={3}
@@ -75,8 +106,7 @@ export function RunPlanEdit({ id }: { id: number }) {
         )}
 
         <Segments label="Ziel" value={f.targetKind} options={[["duration", "Dauer"], ["distance", "Distanz"], ["intervals", "Intervalle"], ["none", "keins"]]}
-          onChange={(targetKind) => targetKind !== f.targetKind && set({ targetKind, target: "", increment: "", cap: "", incrementType: hasNumericTarget(targetKind) ? f.incrementType : "",
-            ...(targetKind === "intervals" && !f.intervals.length ? { intervals: [blankRow()] } : {}) })} />
+          onChange={(kind) => { const r = switchTarget(f, kind, kept); setKept(r.kept); change(r.form); }} />
 
         {f.targetKind === "intervals" && (
           <>
@@ -145,8 +175,8 @@ export function RunPlanEdit({ id }: { id: number }) {
           </div>
         )}
       </div>
-      <div className="mt-8 grid gap-2">
-        <Button variant="plate" onClick={save}>Speichern</Button>
+      <p className="mt-6 text-center text-xs text-soft" role="status">{missing ? "Das Ziel ist noch nicht gespeichert, es fehlt eine Angabe." : "Änderungen werden automatisch gespeichert."}</p>
+      <div className="mt-6 grid gap-2">
         <Button variant="danger" onClick={remove}>Ausdauer-Art löschen</Button>
       </div>
     </div>
