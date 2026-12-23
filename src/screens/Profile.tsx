@@ -198,7 +198,7 @@ function Backup({ persisted, onPersist }: { persisted: boolean | null; onPersist
   const upload = async (f?: File) => {
     if (!f) return;
     if (!confirm("Die Sicherung ersetzt alle Daten auf diesem Gerät. Fortfahren?")) return;
-    try { await importBackup(await f.text()); clearPlanUndo(); await ensureHorizon(); toast("Sicherung eingespielt"); }
+    try { await importBackup(await f.text()); clearAllRunDrafts(); clearPlanUndo(); await ensureHorizon(); toast("Sicherung eingespielt"); }
     catch (e) { toast((e as Error).message || "Die Datei konnte nicht gelesen werden."); }
   };
   const wipe = async () => {

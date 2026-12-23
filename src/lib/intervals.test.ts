@@ -14,6 +14,10 @@ describe("Einheiten eintragen", () => {
     expect(completeIntervals("swim", [r("100", "", "95")])).toEqual([{ km: 0.1, seconds: 95 }]);
     expect(completeIntervals("bike_indoor", [r("5,5", "8")])).toEqual([{ km: 5.5, seconds: 480 }]);
   });
+  it("Tausenderpunkt bei Metern", () => {
+    expect(completeIntervals("run", [r("1.000", "4")])).toEqual([{ km: 1, seconds: 240 }]);
+    expect(completeIntervals("bike_indoor", [r("1.250", "4")])).toEqual([{ km: 1.25, seconds: 240 }]);
+  });
   it("halb ausgefüllte zählen als unvollständig, leere nicht", () => {
     const rows = [r("800", "3", "20"), r("800"), r("", "3"), r()];
     expect(completeIntervals("run", rows)).toHaveLength(1);
@@ -55,6 +59,9 @@ describe("describeIntervals", () => {
   it("Pyramide und Rad", () => {
     expect(describeIntervals("run", [km(0.4), km(0.8), km(0.4)], null)).toBe("400 m + 800 m + 400 m");
     expect(describeIntervals("bike_indoor", [km(5), km(5)], null)).toBe("2 × 5 km");
+  });
+  it("Rad-Distanzen ungerundet", () => {
+    expect(describeIntervals("bike_indoor", [km(1.25), km(1.3)], null)).toBe("1,25 km + 1,3 km");
   });
   it("nach Zeit", () => {
     expect(describeIntervals("run", [{ km: null, seconds: 180 }, { km: null, seconds: 180 }, { km: null, seconds: 45 }], 60)).toBe("2 × 3:00 min + 0:45 min, 1:00 Pause");

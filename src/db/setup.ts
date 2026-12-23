@@ -2,6 +2,7 @@
 import { db, getSettings, RUN_PLAN_FIELD_DEFAULTS, type AppDB } from "./db";
 import { saveWeekSetup } from "./schedule";
 import type { Focus, ProgressionFields, Routine, RunPlan, Settings, ShiftMode } from "./types";
+import { progressionReset } from "../lib/endurance";
 import { isoDate } from "../lib/format";
 import { progressionDefaults } from "../lib/progression";
 import { defaultRunForm, missingNames, nameKey, runPlanNames, toTemplate, weekFromTemplate, type DraftRef } from "../lib/presets";
@@ -71,7 +72,7 @@ export async function completeSetup(draft: SetupDraft, today = isoDate(), databa
       if (Object.keys(validateRunPlan({ ...form, name })).length) form = defaultRunForm(name, existing);
       const plan = runPlanFromForm({ ...form, name });
       const { targetKind, targetValue, paceMin, paceMax, intervals, pauseSeconds } = plan;
-      if (existing) await database.runPlans.update(existing.id!, { targetKind, targetValue, paceMin, paceMax, intervals, pauseSeconds });
+      if (existing) await database.runPlans.update(existing.id!, { targetKind, targetValue, paceMin, paceMax, intervals, pauseSeconds, ...progressionReset(existing, plan) });
       else await database.runPlans.add({ ...RUN_PLAN_FIELD_DEFAULTS, ...plan, order: runPlans.length + missing.runPlans.indexOf(name) });
     }
 

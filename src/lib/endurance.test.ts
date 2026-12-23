@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Run, RunPlan } from "../db/types";
-import { compareRuns, describeGuidance, historyRuns, raisedHint, guidance, lastComparable, nextTarget, zoneProgress } from "./endurance";
+import { compareRuns, describeGuidance, historyRuns, raisedHint, guidance, lastComparable, nextTarget, progressionReset, zoneProgress } from "./endurance";
 
 const plan = { id: 1, name: "Z2", order: 0, sport: "run", swimStyle: null, targetKind: "duration", targetValue: 2700, paceMin: null, paceMax: null,
   hrZone: 2, incrementType: "fixed", incrementValue: 300, targetCap: 3600, lastIncreaseOn: null } as RunPlan;
@@ -145,5 +145,19 @@ describe("Intervalle", () => {
     const p = { ...plan, targetKind: "intervals", targetValue: 0, intervals: [{ km: 0.8, seconds: null }] } as RunPlan;
     expect(nextTarget(p, { km: 5, seconds: 1500, date: "2026-12-14" }, "in")).toBeNull();
     expect(guidance(p, run({}))).toBeNull();
+  });
+  it("Art mit Ziel Intervalle zeigt Intervalle, auch wenn die jüngste Einheit am Stück war", () => {
+    const runs = [run({ id: 1, date: "2026-12-10", intervals: iv }), run({ id: 2, date: "2026-12-12" })];
+    expect(historyRuns({ sport: "run", swimStyle: null, targetKind: "intervals" }, runs).map((r) => r.id)).toEqual([1]);
+    expect(historyRuns({ sport: "run", swimStyle: null, targetKind: "intervals" }, [run({ id: 2 })]).map((r) => r.id)).toEqual([2]);
+  });
+  it("kein Hinweis auf eine Steigerung aus dem früheren Ziel", () => {
+    expect(raisedHint({ ...plan, targetKind: "intervals", targetValue: 0, previousTarget: 2700, lastIncreaseOn: "2026-12-21" }, [])).toBeNull();
+  });
+  it("anderes Ziel oder andere Sportart vergisst die letzte Steigerung", () => {
+    const forget = { lastIncreaseOn: null, previousTarget: null };
+    expect(progressionReset(plan, { targetKind: "distance", sport: "run" })).toEqual(forget);
+    expect(progressionReset(plan, { targetKind: "duration", sport: "swim" })).toEqual(forget);
+    expect(progressionReset(plan, { targetKind: "duration", sport: "run" })).toEqual({});
   });
 });

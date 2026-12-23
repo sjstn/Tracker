@@ -11,7 +11,12 @@ export const intervalUnit = (sport: Sport) => (isBike(sport) ? "km" : "m");
 
 const round3 = (km: number) => Math.round(km * 1000) / 1000;
 export const rowSeconds = (r: Pick<IntervalRow, "min" | "sec">) => Math.round((num(r.min) || 0) * 60 + (num(r.sec) || 0));
-export const rowKm = (sport: Sport, r: Pick<IntervalRow, "dist">) => round3((num(r.dist) || 0) / (isBike(sport) ? 1 : 1000));
+export function rowKm(sport: Sport, r: Pick<IntervalRow, "dist">): number {
+  if (isBike(sport)) return round3(num(r.dist) || 0);
+  // "1.000" m ist ein Tausenderpunkt, kein Komma
+  const text = /^\d{1,3}([.,]\d{3})+$/.test(r.dist) ? r.dist.replace(/[.,]/g, "") : r.dist;
+  return round3((num(text) || 0) / 1000);
+}
 
 const timeFields = (seconds: number | null) => ({
   min: seconds !== null && seconds >= 60 ? String(Math.floor(seconds / 60)) : "",
@@ -27,6 +32,7 @@ export function addRow(rows: IntervalRow[], by: IntervalBy): IntervalRow[] {
   return [...rows, by === "distance" ? { ...blankRow(), dist: last.dist } : { ...last, dist: "" }];
 }
 
+export const isBlankRow = (r: IntervalRow) => !r.dist && !r.min && !r.sec;
 const isComplete = (sport: Sport, r: IntervalRow) => rowKm(sport, r) > 0 && rowSeconds(r) > 0;
 
 export const completeIntervals = (sport: Sport, rows: IntervalRow[]): Interval[] =>
@@ -59,7 +65,7 @@ export const plannedBy = (list: PlannedInterval[] | null): IntervalBy => (list?.
 
 const label = (sport: Sport, i: PlannedInterval) =>
   i.km === null ? `${clock(i.seconds ?? 0)} min`
-    : isBike(sport) ? `${fmt(i.km)} km` : `${Math.round(i.km * 1000).toLocaleString("de-DE")} m`;
+    : isBike(sport) ? `${fmt(i.km, 3)} km` : `${Math.round(i.km * 1000).toLocaleString("de-DE")} m`;
 
 /** "6 × 800 m, 2:00 Pause" oder "400 m + 800 m + 400 m". */
 export function describeIntervals(sport: Sport, list: PlannedInterval[], pauseSeconds: number | null): string {

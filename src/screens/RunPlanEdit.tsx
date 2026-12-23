@@ -8,6 +8,7 @@ import { EnduranceHistory } from "../components/EnduranceHistory";
 import { IntervalList, PauseFields } from "../components/IntervalList";
 import { useMaxHr } from "../components/useMaxHr";
 import { NO_ZONES_HINT, zoneRange } from "../lib/hrZones";
+import { progressionReset } from "../lib/endurance";
 import { blankRow } from "../lib/intervals";
 import { formFromRunPlan, hasNumericTarget, runPlanFromForm, validateRunPlan, type RunPlanForm } from "../lib/runTarget";
 import { back, navigate } from "../lib/router";
@@ -35,7 +36,8 @@ export function RunPlanEdit({ id }: { id: number }) {
   const save = async () => {
     setTried(true);
     if (Object.keys(errors).length) return;
-    await db.runPlans.update(id, runPlanFromForm(f));
+    const next = runPlanFromForm(f);
+    await db.runPlans.update(id, { ...next, ...progressionReset(plan, next) });
     toast("Gespeichert");
     back("routines");
   };

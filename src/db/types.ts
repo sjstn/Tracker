@@ -32,12 +32,12 @@ export type Sport = "run" | "bike_indoor" | "bike_outdoor" | "swim";
 export type SwimStyle = "freestyle" | "breaststroke" | "backstroke" | "butterfly" | "mixed";
 export type HrZone = 1 | 2 | 3 | 4 | 5;
 
-/** Ausdauer-Art mit Ziel. Dauer in Sekunden, Distanz in km, Pace in Sekunden pro km. */
 /** Gelaufene Einheit eines Intervalltrainings */
 export interface Interval { km: number; seconds: number }
 /** Geplante Einheit: entweder Distanz oder Zeit */
 export interface PlannedInterval { km: number | null; seconds: number | null }
 
+/** Ausdauer-Art mit Ziel. Dauer in Sekunden, Distanz in km, Pace in Sekunden pro km. */
 export interface RunPlan {
   id?: number;
   name: string;

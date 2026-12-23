@@ -23,9 +23,9 @@ export function StepRuns({ names, value, onChange, errors }: {
               <div className="flex items-center gap-2">
                 <Marker kind="runPlan" />
                 <span className="flex-1 font-semibold">{name}{f.sport !== "run" && <span className="font-normal text-soft"> · {sportLabel(f.sport)}</span>}</span>
-                <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-surface-2 p-0.5 text-xs font-medium" role="radiogroup" aria-label={`Ziel für ${name}`}>
-                  {([["duration", "Dauer"], ["distance", "Distanz"]] as const).map(([k, l]) => (
-                    <button key={k} type="button" role="radio" aria-checked={f.targetKind === k} onClick={() => f.targetKind !== k && set(key, name, { targetKind: k, target: k === "duration" ? "45" : "10" })}
+                <div className="grid shrink-0 grid-flow-col gap-0.5 rounded-lg bg-surface-2 p-0.5 text-xs font-medium" role="radiogroup" aria-label={`Ziel für ${name}`}>
+                  {([["duration", "Dauer"], ["distance", "Distanz"], ...(f.intervals.length ? [["intervals", "Intervalle"] as const] : [])] as const).map(([k, l]) => (
+                    <button key={k} type="button" role="radio" aria-checked={f.targetKind === k} onClick={() => f.targetKind !== k && set(key, name, { targetKind: k, target: k === "duration" ? "45" : k === "distance" ? "10" : "" })}
                       className={`min-h-8 rounded-md px-2 ${f.targetKind === k ? "bg-surface shadow-sm" : "text-soft"}`}>{l}</button>
                   ))}
                 </div>

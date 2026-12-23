@@ -5,6 +5,8 @@ import type { IntervalRow } from "./intervals";
 /** Zwischenstand eines neuen Intervall-Eintrags, übersteht das Schließen der App. */
 export interface RunDraft {
   date: string;
+  /** Termin beim Speichern; wird er verschoben, zieht ein nicht selbst geändertes Datum mit */
+  plannedDate: string | null;
   sport: Sport;
   planId: number | null;
   swimStyle: SwimStyle | null;
@@ -35,7 +37,7 @@ function write(saved: Saved, store: Store | null) {
 export function loadRunDraft(itemId: string | undefined, today: string, store = browserStore()): RunDraft | null {
   const s = read(store)[itemId ?? FREE];
   if (!s) return null;
-  return (itemId ? daysBetween(s.day, today) <= KEEP_DAYS : s.day === today) ? s.draft : null;
+  return daysBetween(s.day, today) <= (itemId ? KEEP_DAYS : 1) ? s.draft : null;
 }
 
 export function saveRunDraft(itemId: string | undefined, draft: RunDraft, today: string, store = browserStore()) {

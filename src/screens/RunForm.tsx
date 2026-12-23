@@ -10,7 +10,7 @@ import { useMaxHr } from "../components/useMaxHr";
 import { compareRuns, describeGuidance, guidance, lastComparable, raisedHint } from "../lib/endurance";
 import { clock, fmtInput, fmtMinutes, fmtPace, isoDate, niceDate, num } from "../lib/format";
 import { NO_ZONES_HINT, zoneCheck, zoneRange } from "../lib/hrZones";
-import { blankRow, completeIntervals, describeIntervals, incompleteRows, pauseFromRow, pauseToRow, plannedBy, rowsFromIntervals, sumIntervals } from "../lib/intervals";
+import { blankRow, completeIntervals, describeIntervals, incompleteRows, isBlankRow, pauseFromRow, pauseToRow, plannedBy, rowsFromIntervals, sumIntervals } from "../lib/intervals";
 import { back, navigate } from "../lib/router";
 import { clearRunDraft, loadRunDraft, saveRunDraft } from "../lib/runDraft";
 import { checkRun, describeTarget, hasNumericTarget } from "../lib/runTarget";
@@ -42,6 +42,7 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
   const [rows, setRows] = useState(draft?.rows ?? [blankRow()]);
   const [pause, setPause] = useState(draft?.pause ?? { min: "", sec: "" });
   const [touched, setTouched] = useState(!!draft);
+  const [prefill, setPrefill] = useState([blankRow()]); // zuletzt aus einem Plan übernommene Einheiten
   const [byLaps, setByLaps] = useState(false);
   const [poolChoice, setPool] = useState<25 | 50 | null>(null);
   const [laps, setLaps] = useState("");
@@ -60,18 +61,25 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
     const sec = existing.seconds;
     setH(sec >= 3600 ? String(Math.floor(sec / 3600)) : ""); setM(String(Math.floor((sec % 3600) / 60))); setS(String(sec % 60));
   }, [existing]);
-  useEffect(() => { if (!id && !draft && planned?.date) setDate(planned.date); }, [id, draft, planned?.date]);
+  useEffect(() => { if (!id && planned?.date && (!draft || draft.date === draft.plannedDate)) setDate(planned.date); }, [id, draft, planned?.date]);
   useEffect(() => {
     if (id || !touched || sport === null) return;
-    if (mode === "intervals") saveRunDraft(itemId, { date, sport, planId: chosenPlanId, swimStyle, rows, pause, hr, note }, isoDate());
+    if (mode === "intervals") saveRunDraft(itemId, { date, plannedDate: planned?.date ?? null, sport, planId: chosenPlanId, swimStyle, rows, pause, hr, note }, isoDate());
     else clearRunDraft(itemId);
-  }, [id, itemId, touched, mode, date, sport, chosenPlanId, swimStyle, rows, pause, hr, note]);
+  }, [id, itemId, touched, mode, date, planned?.date, sport, chosenPlanId, swimStyle, rows, pause, hr, note]);
 
   const applyPlan = (p: RunPlan | null) => {
     if (p?.targetKind === "intervals" && p.intervals) {
-      setMode("intervals"); setRows(rowsFromIntervals(p.sport, p.intervals)); setPause(pauseToRow(p.pauseSeconds ?? null));
-    } else { setMode("single"); setRows([blankRow()]); setPause({ min: "", sec: "" }); }
+      const list = rowsFromIntervals(p.sport, p.intervals);
+      setMode("intervals"); setRows(list); setPrefill(list); setPause(pauseToRow(p.pauseSeconds ?? null));
+    } else { setMode("single"); setRows([blankRow()]); setPrefill([blankRow()]); setPause({ min: "", sec: "" }); }
+    if (p) setSport(p.sport);
   };
+  // Die Art hat inzwischen eine andere Sportart: Der Zwischenstand passt nicht mehr
+  useEffect(() => {
+    if (!draft || !planned?.plan || planned.plan.sport === draft.sport) return;
+    clearRunDraft(itemId); setDraft(null); setTouched(false); setSwimStyle(null); applyPlan(planned.plan);
+  }, [draft, planned?.plan, itemId]);
 
   // Startwerte für neue Einträge: Sportart der Art, sonst der jüngsten Einheit; Stil und Bahnlänge vom letzten Schwimmen
   const latest = (runs ?? []).reduce<Run | null>((a, r) => (!a || r.date > a.date || (r.date === a.date && (r.id ?? 0) > (a.id ?? 0)) ? r : a), null);
@@ -103,7 +111,7 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
   const cur = { id, date, sport, runPlanId: plan?.id ?? null, swimStyle: swim ? style : null, intervals: byIntervals };
   const last = lastComparable(runs, cur);
   const lastWithHr = lastComparable(runs.filter((r) => r.avgHr !== null), cur);
-  const orient = !id && plan ? guidance(plan, lastWithHr) : null;
+  const orient = !id && plan && !byIntervals ? guidance(plan, lastWithHr) : null;
   // Zonen-Grenzen: beim Bearbeiten die gespeicherten, sonst die aktuellen aus dem Profil
   const range = id
     ? existing?.hrZone && existing.hrZoneMin !== null && existing.hrZoneMax !== null ? { zone: existing.hrZone, min: existing.hrZoneMin, max: existing.hrZoneMax } : null
@@ -174,7 +182,8 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
           Dein Zwischenstand ist noch da.
           <button type="button" className="min-h-9 font-semibold text-plate-ink" onClick={() => {
             if (!confirm("Zwischenstand verwerfen und neu anfangen?")) return;
-            clearRunDraft(itemId); setDraft(null); setTouched(false); setHr(""); setNote(""); setDate(planned.date ?? isoDate()); applyPlan(plan);
+            clearRunDraft(itemId); setDraft(null); setTouched(false); setHr(""); setNote(""); setSwimStyle(null);
+            setDist(""); setByLaps(false); setLaps(""); setH(""); setM(""); setS(""); setDate(planned.date ?? isoDate()); applyPlan(plan);
           }}>Neu anfangen</button>
         </p>
       )}
@@ -187,8 +196,10 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
           <Field label="Art (optional)">
             <Select value={chosenPlanId && plan ? String(chosenPlanId) : ""} onChange={(v) => {
               setChosenPlanId(v ? Number(v) : null);
-              // Schon Eingetragenes nicht überschreiben
-              if (!touched) applyPlan(plans.find((p) => p.id === Number(v)) ?? null);
+              const next = plans.find((p) => p.id === Number(v)) ?? null;
+              // Nur vorbelegen, solange nichts Eigenes eingetragen ist
+              const untouched = !dist && !h && !m && !s && !laps && (rows.every(isBlankRow) || JSON.stringify(rows) === JSON.stringify(prefill));
+              if (untouched && (next?.targetKind === "intervals" || plannedCount > 0)) applyPlan(next);
             }}
               options={[["", "Keine"], ...sameArtPlans.map((p) => [String(p.id), p.name] as [string, string])]} />
           </Field>

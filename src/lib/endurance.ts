@@ -2,7 +2,7 @@ import type { Run, RunPlan, Sport, SwimStyle } from "../db/types";
 import { addDays } from "./days";
 import { clock, fmt, fmtMinutes, fmtPace } from "./format";
 import { zoneCheck } from "./hrZones";
-import { checkRun } from "./runTarget";
+import { checkRun, hasNumericTarget } from "./runTarget";
 import { fmtDistance, isBike, roundDistanceKm } from "./sports";
 import { mondayOf } from "./weeks";
 
@@ -23,16 +23,17 @@ export function lastComparable(
   return candidates[0] ?? null;
 }
 
-/** Einheiten für die Verlaufskurve, älteste zuerst. Nur die Form der jüngsten Einheit (Intervalle oder am Stück)
+/** Einheiten für die Verlaufskurve, älteste zuerst. Nur eine Form (Intervalle bei Intervall-Zielen, sonst die der jüngsten Einheit)
  * und beim Schwimmen nur ein Stil, sonst sind die Zeiten nicht vergleichbar. */
-export function historyRuns(plan: Pick<RunPlan, "sport" | "swimStyle">, runs: Run[], limit = 60): Run[] {
+export function historyRuns(plan: Pick<RunPlan, "sport" | "swimStyle"> & Partial<Pick<RunPlan, "targetKind">>, runs: Run[], limit = 60): Run[] {
   const list = runs
     .filter((r) => r.sport === plan.sport && r.km > 0 && r.seconds > 0)
     .sort((a, b) => a.date.localeCompare(b.date) || (a.id ?? 0) - (b.id ?? 0));
   const byStyle = plan.sport === "swim" && plan.swimStyle ? list.filter((r) => r.swimStyle === plan.swimStyle) : list;
   const latest = byStyle[byStyle.length - 1];
+  const intervals = plan.targetKind === "intervals" && byStyle.some((r) => r.intervals) ? true : !!latest?.intervals;
   return byStyle
-    .filter((r) => !!r.intervals === !!latest?.intervals && (plan.sport !== "swim" || r.swimStyle === latest?.swimStyle))
+    .filter((r) => !!r.intervals === intervals && (plan.sport !== "swim" || r.swimStyle === latest?.swimStyle))
     .slice(-limit);
 }
 
@@ -77,10 +78,14 @@ export function nextTarget(
   return next > plan.targetValue ? { targetValue: next, lastIncreaseOn: run.date, previousTarget: plan.targetValue } : null;
 }
 
+/** Anderes Ziel oder andere Sportart: Die letzte Steigerung passt nicht mehr dazu. */
+export const progressionReset = (old: Pick<RunPlan, "targetKind" | "sport">, next: Pick<RunPlan, "targetKind" | "sport">): Partial<RunPlan> =>
+  old.targetKind !== next.targetKind || old.sport !== next.sport ? { lastIncreaseOn: null, previousTarget: null } : {};
+
 /** Nach einer Steigerung, bis zur nächsten Einheit der Art: „letztes Mal 45 min geschafft“. */
 export function raisedHint(plan: RunPlan, runsOfPlan: Pick<Run, "date">[]): string | null {
   const prev = plan.previousTarget;
-  if (prev == null || !plan.lastIncreaseOn || runsOfPlan.some((r) => r.date > plan.lastIncreaseOn!)) return null;
+  if (!hasNumericTarget(plan.targetKind) || prev == null || !plan.lastIncreaseOn || runsOfPlan.some((r) => r.date > plan.lastIncreaseOn!)) return null;
   return `letztes Mal ${plan.targetKind === "duration" ? fmtMinutes(prev) : fmtDistance(plan.sport, prev)} geschafft`;
 }
 
