@@ -29,10 +29,14 @@
   --track-ink: var(--a-700);
   --tint: var(--a-50);
   --pr: var(--a-500);
+  --tempo: var(--plate-ink); /* Tempo-Kurve neben dem roten Puls */
+  --pulse: #ef4444;
   --ok: #059669;
   --danger: #dc2626;
   color-scheme: light;
 }
+/* Akzent Rose wäre vom Puls nicht zu unterscheiden */
+:root[data-accent="rose"] { --tempo: var(--ink); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #030712; --surface: #111827; --surface-2: #1f2937; --ink: #ffffff; --ink-soft: #9ca3af;
