@@ -8,15 +8,16 @@ import type { Run } from "../db/types";
 import { niceDate } from "../lib/format";
 import { back, navigate } from "../lib/router";
 import { describeTarget } from "../lib/runTarget";
-import { sportLabel, tempo } from "../lib/sports";
+import { SPORTS, sportLabel, tempo } from "../lib/sports";
 import { HistoryList } from "./History";
 import { ProgressPage } from "./Progress";
 
-/** Alle Ausdauer-Arten mit ihrer letzten Einheit; dahinter liegen die Kurven. */
+/** Alle Ausdauer-Arten und Sportarten mit ihrer letzten Einheit; dahinter liegen die Kurven. */
 export function EnduranceOverview() {
   const plans = useLiveQuery(() => db.runPlans.orderBy("order").toArray(), []);
   const runs = useLiveQuery(() => db.runs.toArray(), []);
   if (!plans || !runs) return null;
+  const sports = SPORTS.filter((s) => runs.some((r) => r.sport === s.id));
   const line = (list: Run[]) => {
     if (!list.length) return "Noch keine Einheit";
     const last = list.reduce((a, r) => (r.date > a.date ? r : a));
@@ -26,7 +27,7 @@ export function EnduranceOverview() {
   return (
     <ProgressPage tab="endurance">
       {!plans.length ? (
-        <Empty>Kurven gibt es je Ausdauer-Art, z. B. „Zone 2“. Leg eine unter „Pläne“ → „Trainings“ an und wähl sie beim Eintragen aus.</Empty>
+        <Empty>Leg unter „Pläne“ → „Trainings“ eine Ausdauer-Art an, z. B. „Zone 2“, und wähl sie beim Eintragen aus. Dann bekommt sie hier ihre eigene Kurve.</Empty>
       ) : (
         <Card>
           <ul className="divide-y divide-line">
@@ -44,6 +45,26 @@ export function EnduranceOverview() {
             ))}
           </ul>
         </Card>
+      )}
+      {sports.length > 0 && (
+        <Section title="Nach Sportart">
+          <Card>
+            <ul className="divide-y divide-line">
+              {sports.map((s) => (
+                <li key={s.id}>
+                  <button type="button" onClick={() => navigate(`history?filter=${s.id}`)} className="flex min-h-13 w-full items-center gap-3 px-4 py-2 text-left">
+                    <Marker kind="runPlan" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium">{s.label}</span>
+                      <span className="block text-xs text-soft tnum">{line(runs.filter((r) => r.sport === s.id))}</span>
+                    </span>
+                    <span aria-hidden className="text-soft">›</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </Section>
       )}
     </ProgressPage>
   );
