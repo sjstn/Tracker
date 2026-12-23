@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
-import { nearestPoint, valueScale } from "../lib/chart";
+import { linePath, nearestPoint, valueScale } from "../lib/chart";
 import { fmt, niceDate } from "../lib/format";
 
 /** note: Zusatz beim Antippen, z. B. der Puls zur Pace */
@@ -16,26 +16,29 @@ interface Props {
   invert?: boolean;
   /** Obersten Wert hervorheben */
   highlight?: boolean;
-  /** Hinterlegter Bereich, z. B. die Pulszone */
-  band?: { min: number; max: number };
-  /** Gemeinsame Zeitachse für mehrere Diagramme untereinander */
-  range?: [string, string];
+  /** Zweite Linie mit eigener Skala rechts, z. B. der Puls; je Punkt ein Wert oder null. `band` = hinterlegter Bereich auf dieser Skala */
+  second?: { values: (number | null)[]; color: string; format: (v: number) => string; band?: { min: number; max: number } };
 }
 
 /** Schlanker Verlaufsgraph ohne Bibliothek. Punkte werden nach Datum verteilt, Antippen zeigt den Wert. */
-export function LineChart({ points, unit, color = "var(--plate-ink)", height = 150, format = (v) => `${fmt(v)} ${unit}`, invert, highlight = true, band, range }: Props) {
+export function LineChart({ points, unit, color = "var(--plate-ink)", height = 150, format = (v) => `${fmt(v)} ${unit}`, invert, highlight = true, second }: Props) {
   const [picked, setPicked] = useState<{ i: number; key: string } | null>(null);
   if (points.length < 2) {
     return <p className="text-sm text-soft">Der Verlauf erscheint ab zwei Einträgen.</p>;
   }
-  const W = 340, H = height, padL = 6, padR = 6, padT = 14, padB = 22;
+  const line2 = second?.values.some((v) => v !== null) ? second : undefined;
+  // Mit zweiter Linie stehen die unteren Werte unter dem Diagramm, damit sie keine Kurve verdecken
+  const W = 340, H = height, padL = 6, padR = 6, padT = 14, padB = line2 ? 36 : 22;
   const ts = points.map((p) => new Date(p.date).getTime());
-  const [d0, d1] = range ?? [points[0].date, points[points.length - 1].date];
+  const d0 = points[0].date, d1 = points[points.length - 1].date;
   const t0 = new Date(d0).getTime(), t1 = new Date(d1).getTime();
-  const scale = valueScale(points.map((p) => p.value), { invert, include: band && [band.min, band.max] });
+  const scale = valueScale(points.map((p) => p.value), { invert });
   const xs = ts.map((t) => padL + (t1 === t0 ? 0.5 : (t - t0) / (t1 - t0)) * (W - padL - padR));
   const y = (v: number) => padT + scale.at(v) * (H - padT - padB);
-  const d = points.map((p, i) => `${i ? "L" : "M"}${xs[i].toFixed(1)},${y(p.value).toFixed(1)}`).join(" ");
+  const d = linePath(xs, points.map((p) => y(p.value)));
+  const scale2 = line2 && valueScale(line2.values.filter((v) => v !== null), { include: line2.band && [line2.band.min, line2.band.max] });
+  const y2 = (v: number) => padT + scale2!.at(v) * (H - padT - padB);
+  const ys2 = line2?.values.map((v) => (v === null ? null : y2(v)));
   const last = points[points.length - 1];
   const vs = points.map((p) => p.value);
   const bestI = highlight ? vs.indexOf(invert ? Math.min(...vs) : Math.max(...vs)) : -1;
@@ -66,14 +69,22 @@ export function LineChart({ points, unit, color = "var(--plate-ink)", height = 1
         onMouseDown={(e) => e.preventDefault() /* Tippen soll keinen Fokusrahmen zeigen */}
         onPointerDown={pick} onPointerMove={pick} onKeyDown={onKey}
         aria-label={`Verlauf von ${format(points[0].value)} auf ${format(last.value)}`}>
-        {band && <rect x={padL} width={W - padL - padR} y={y(band.max)} height={y(band.min) - y(band.max)} fill={color} opacity="0.12" />}
+        {line2?.band && <rect x={padL} width={W - padL - padR} y={y2(line2.band.max)} height={y2(line2.band.min) - y2(line2.band.max)} fill={line2.color} opacity="0.1" />}
         <line x1={padL} x2={W - padR} y1={y(scale.top)} y2={y(scale.top)} stroke="var(--line)" strokeDasharray="3 4" />
         <line x1={padL} x2={W - padR} y1={y(scale.bottom)} y2={y(scale.bottom)} stroke="var(--line)" strokeDasharray="3 4" />
         {active !== null && <line x1={xs[active]} x2={xs[active]} y1={padT} y2={H - padB} stroke="var(--ink-soft)" strokeWidth="1" />}
-        <text {...(rising ? left : right)} y={y(scale.top) - 4} fontSize="11" fill="var(--ink-soft)">{format(scale.top)}</text>
-        <text {...(rising ? right : left)} y={y(scale.bottom) - 4} fontSize="11" fill="var(--ink-soft)">{format(scale.bottom)}</text>
+        <text {...(rising || line2 ? left : right)} y={y(scale.top) - 4} fontSize="11" fill="var(--ink-soft)">{format(scale.top)}</text>
+        <text {...(rising && !line2 ? right : left)} y={y(scale.bottom) + (line2 ? 12 : -4)} fontSize="11" fill="var(--ink-soft)">{format(scale.bottom)}</text>
+        {line2 && ys2 && (
+          <>
+            <text {...right} y={padT - 4} fontSize="11" fill={line2.color}>{line2.format(scale2!.top)}</text>
+            <text {...right} y={H - padB + 12} fontSize="11" fill={line2.color}>{line2.format(scale2!.bottom)}</text>
+            <path d={linePath(xs, ys2)} fill="none" stroke={line2.color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+            {ys2.map((v, i) => v !== null && <circle key={i} cx={xs[i]} cy={v} r={i === active ? 4.5 : 2.5} fill={line2.color} />)}
+          </>
+        )}
         <path d={d} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-        {points.map((p, i) => <circle key={i} cx={xs[i]} cy={y(p.value)} r={i === bestI || i === active ? 4.5 : 2.5} fill={i === bestI ? "var(--pr)" : color} />)}
+        {points.map((p, i) => <circle key={i} cx={xs[i]} cy={y(p.value)} r={i === bestI || i === active ? 4.5 : 2.5} fill={i === bestI && !line2 ? "var(--pr)" : color} />)}
         <text x={padL} y={H - 4} fontSize="11" fill="var(--ink-soft)">{niceDate(d0)}</text>
         <text x={W - padR} y={H - 4} textAnchor="end" fontSize="11" fill="var(--ink-soft)">{niceDate(d1)}</text>
       </svg>

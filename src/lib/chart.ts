@@ -16,3 +16,8 @@ export function nearestPoint(points: { x: number; y: number }[], x: number, y: n
   });
   return best;
 }
+
+/** SVG-Linie durch alle vorhandenen Werte; Einträge ohne Wert (z. B. ohne Puls) werden übersprungen. */
+export function linePath(xs: number[], ys: (number | null)[]): string {
+  return xs.flatMap((x, i) => (ys[i] === null ? [] : [`${x.toFixed(1)},${ys[i]!.toFixed(1)}`])).map((p, i) => (i ? "L" : "M") + p).join(" ");
+}

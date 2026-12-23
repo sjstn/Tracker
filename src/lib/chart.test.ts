@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nearestPoint, valueScale } from "./chart";
+import { linePath, nearestPoint, valueScale } from "./chart";
 
 describe("valueScale", () => {
   it("größter Wert oben (0), kleinster unten (1)", () => {
@@ -31,5 +31,15 @@ describe("nearestPoint", () => {
     const pts = [{ x: 50, y: 10 }, { x: 50, y: 80 }];
     expect(nearestPoint(pts, 55, 70)).toBe(1);
     expect(nearestPoint(pts, 55, 20)).toBe(0);
+  });
+});
+
+describe("linePath", () => {
+  it("verbindet Punkte und überspringt Einträge ohne Wert", () => {
+    expect(linePath([0, 10, 20], [5, null, 7])).toBe("M0.0,5.0 L20.0,7.0");
+  });
+  it("beginnt beim ersten vorhandenen Wert", () => {
+    expect(linePath([0, 10, 20], [null, 6, 7])).toBe("M10.0,6.0 L20.0,7.0");
+    expect(linePath([0], [null])).toBe("");
   });
 });
