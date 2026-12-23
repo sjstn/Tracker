@@ -10,11 +10,14 @@ import { effectiveMaxHr, NO_ZONES_HINT, zoneRanges } from "../lib/hrZones";
 import { ageFromBirthDate, birthYearFromAge, currentAge } from "../lib/profile";
 import { navigate } from "../lib/router";
 import { BufferedNumber, BufferedText } from "./Routines";
+import { useGoals } from "./Goals";
 
 export function Profile() {
   const settings = useLiveQuery(() => getSettings(), []);
   const weights = useLiveQuery(() => db.bodyweight.orderBy("recordedAt").toArray(), []);
   const running = useLiveQuery(async () => !!(await db.drafts.get("current")), []);
+  const goals = useGoals(isoDate());
+  const goalCount = goals && { open: goals.open.length, done: goals.done.length };
   const [w, setW] = useState("");
 
   if (!settings || !weights) return null;
@@ -110,6 +113,12 @@ export function Profile() {
             <span className="text-sm text-soft">Schläge/min</span>
           </div>
           <HrZones maxHr={settings.maxHr} age={currentAge(settings)} />
+        </Card>
+      </Section>
+
+      <Section title="Ziele">
+        <Card>
+          <ul>{link("Meine Ziele", goalCount ? (goalCount.open ? `${goalCount.open} offen${goalCount.done ? `, ${goalCount.done} erreicht` : ""}` : "Z. B. 5 km unter 25 min oder 100 kg Bankdrücken") : "", () => navigate("goals"))}</ul>
         </Card>
       </Section>
 

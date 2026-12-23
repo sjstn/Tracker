@@ -166,7 +166,8 @@ export async function deleteRoutine(id: number, database: AppDB = db) {
 /** Eigene Übungen lassen sich nur löschen, wenn sie nirgends verwendet werden. */
 export async function exerciseInUse(id: number, database: AppDB = db): Promise<boolean> {
   return (await database.loggedExercises.where("exerciseId").equals(id).count()) > 0
-    || (await database.routineExercises.where("exerciseId").equals(id).count()) > 0;
+    || (await database.routineExercises.where("exerciseId").equals(id).count()) > 0
+    || (await database.goals.filter((g) => g.exerciseId === id).count()) > 0;
 }
 
 /** Lauf speichern; mit Termin wird dieser erledigt. Gibt die Lauf-ID zurück. */
@@ -217,7 +218,7 @@ export async function deleteRun(id: number, database: AppDB = db) {
 }
 
 /* ---------- Sicherung ---------- */
-const BACKUP_TABLES = ["settings", "exercises", "routines", "routineExercises", "setTemplates", "sessions", "loggedExercises", "loggedSets", "bodyweight", "runs", "runPlans", "planDays"] as const;
+const BACKUP_TABLES = ["settings", "exercises", "routines", "routineExercises", "setTemplates", "sessions", "loggedExercises", "loggedSets", "bodyweight", "runs", "runPlans", "planDays", "goals"] as const;
 
 export async function exportBackup(database: AppDB = db): Promise<string> {
   const data: Record<string, unknown[]> = {};

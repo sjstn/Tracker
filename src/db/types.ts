@@ -253,3 +253,26 @@ export interface WorkoutDraft {
   /** Nachtrag für einen vergangenen Tag (YYYY-MM-DD) */
   performedOn?: string | null;
 }
+
+/* ---------- Ziele ---------- */
+/** lift: Gewicht × Wdh. bei einer Übung; time: Distanz unter einer Zeit; distance: Distanz am Stück; bodyweight: Körpergewicht */
+export type GoalKind = "lift" | "time" | "distance" | "bodyweight";
+export interface Goal {
+  id?: number;
+  kind: GoalKind;
+  exerciseId: number | null;
+  sport: Sport | null;
+  /** time: Strecke, distance: Ziel-Distanz (km, auch beim Schwimmen) */
+  km: number | null;
+  /** time: Zielzeit in Sekunden */
+  seconds: number | null;
+  /** lift und bodyweight: kg */
+  weight: number | null;
+  /** lift: Wiederholungen, mindestens 1 */
+  reps: number | null;
+  /** Stand beim Anlegen, Startpunkt des Balkens (kg, Sekunden oder km); null = noch nichts da */
+  startValue: number | null;
+  createdOn: string;
+  /** Optionales Zieldatum YYYY-MM-DD */
+  deadline: string | null;
+}

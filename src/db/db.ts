@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import type {
-  BodyweightEntry, CoachTargets, Exercise, LoggedExercise, LoggedSet, PlanDay, Routine, RoutineExercise,
+  BodyweightEntry, CoachTargets, Exercise, Goal, LoggedExercise, LoggedSet, PlanDay, Routine, RoutineExercise,
   Run, RunPlan, SetTemplate, Settings, WorkoutDraft, WorkoutSession,
 } from "./types";
 
@@ -99,6 +99,7 @@ export class AppDB extends Dexie {
   drafts!: EntityTable<WorkoutDraft, "key">;
   runPlans!: EntityTable<RunPlan, "id">;
   planDays!: EntityTable<PlanDay, "date">;
+  goals!: EntityTable<Goal, "id">;
 
   constructor(name = "tracker") {
     super(name);
@@ -113,6 +114,8 @@ export class AppDB extends Dexie {
       await tx.table("runs").toCollection().modify((r) => { Object.assign(r, normalizeRun(r)); });
       await tx.table("runPlans").toCollection().modify((p) => { Object.assign(p, normalizeRunPlan(p)); });
     });
+    // v5: Ziele
+    this.version(5).stores({ goals: "++id" });
     this.on("populate", async (tx) => {
       await tx.table("settings").add(DEFAULT_SETTINGS);
       await tx.table("exercises").bulkAdd(EXERCISE_LIBRARY.map(([name, muscleGroup]) => ({ name, muscleGroup, custom: false })));
