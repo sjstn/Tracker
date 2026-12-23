@@ -11,12 +11,14 @@ import { ageFromBirthDate, birthYearFromAge, currentAge } from "../lib/profile";
 import { navigate } from "../lib/router";
 import { BufferedNumber, BufferedText } from "./Routines";
 import { useGoals } from "./Goals";
+import { useGarmin } from "../components/useGarmin";
 
 export function Profile() {
   const settings = useLiveQuery(() => getSettings(), []);
   const weights = useLiveQuery(() => db.bodyweight.orderBy("recordedAt").toArray(), []);
   const running = useLiveQuery(async () => !!(await db.drafts.get("current")), []);
   const goals = useGoals(isoDate());
+  const { config: garminConfig } = useGarmin();
   const goalCount = goals && { open: goals.open.length, done: goals.done.length };
   const [w, setW] = useState("");
 
@@ -128,6 +130,7 @@ export function Profile() {
             {link("Trainingsregeln", `${settings.repTargetMin}–${settings.repTargetMax} Wdh., Pause ${settings.restSeconds ? `${settings.restSeconds} s` : "aus"}`, () => navigate("settings/training"))}
             {link("Coach", settings.coachEnabled ? "Richtwerte für die Woche, Hinweise" : "Ausgeschaltet", () => navigate("settings/coach"))}
             {link("Darstellung", `${ACCENTS.find(([k]) => k === settings.accent)?.[1] ?? ""}, ${THEMES.find(([k]) => k === settings.theme)?.[1] ?? ""}`, () => navigate("settings/look"))}
+            {link("Garmin-Sync", garminConfig ? `Verbunden${garminConfig.pending.length ? `, ${garminConfig.pending.length} neu` : ""}` : "Aktivitäten automatisch von Garmin Connect holen", () => navigate("settings/garmin"))}
             {link("Daten und Sicherung", `Letzte Sicherung: ${backupAge(settings.lastBackupOn, isoDate())}`, () => navigate("settings/data"))}
             {link("Einrichtung wiederholen", running ? "Geht, sobald das laufende Training beendet ist" : "Größe, Regeln und Woche Schritt für Schritt", () => navigate("setup"), running)}
             {link("Einführung ansehen", "Kurz erklärt: Pläne, Übungen, Woche", () => navigate("tour?from=profile"))}

@@ -46,3 +46,19 @@ Einheiten mit `zoneSeconds` werden für locker/hart genau nach Zeit in den Zonen
 - Ohne Alter oder Max-HF gibt es keine Zonen. Die Vorschau weist darauf hin.
 - Sehr große Gesamtexporte von Garmin werden komplett in den Speicher geladen und können auf dem iPhone zu groß sein. Dann ZIP-Dateien einzeln oder in Teilen wählen.
 - Keine automatische Verbindung zu Garmin Connect, die App bleibt ohne Server.
+
+## Garmin-Sync über Cloudflare Worker (Nachtrag)
+
+Der Nutzer hat ausdrücklich gewollt, dass die App für den täglichen Abgleich einen kleinen, kostenlosen Vermittler bekommt. Er speichert nichts. Bisher galt „ohne Server“, das ist die einzige Ausnahme davon.
+
+- **Worker** (`worker/`): `GET /activities?since=` und `GET /activity/<id>` gegen die Garmin Connect Personal API. Weitere Pfade gibt es nicht.
+  - Der Garmin-Schlüssel liegt als Secret bei Cloudflare.
+  - Zugriff nur mit dem Sync-Schlüssel (256 Bit, Vergleich in konstanter Zeit) und nur von `ALLOWED_ORIGIN`.
+  - Keine Logs, kein Speicher, `no-store`. Garmins Fehlertexte werden nicht weitergereicht.
+  - Free-Plan ohne Zahlungsmittel, also keine Kosten.
+- **App:**
+  - Adresse und Sync-Schlüssel liegen in localStorage und damit nicht in Sicherungen.
+  - Die Startseite fragt höchstens stündlich nach neuen Ausdauer-Aktivitäten (seit „Aktivitäten ab“, höchstens 60 Tage zurück) und zeigt dann „N neue Einheiten von Garmin“.
+  - Der Import lädt die Dateien über den Worker und läuft durch dieselbe Vorschau wie der Datei-Import.
+  - Nach dem Speichern werden die Kennungen als gesehen gemerkt.
+- **Einrichtung:** `worker/README.md`.

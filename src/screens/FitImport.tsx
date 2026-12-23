@@ -1,11 +1,12 @@
 import { useLiveQuery } from "dexie-react-hooks";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { db } from "../db/db";
 import { applyImport, openItemFor, prepareImport, type ImportAction, type ImportRow } from "../db/fitImport";
 import type { PlanDay, RunPlan } from "../db/types";
 import { Button, Card, Empty, Header, Section, Select, toast } from "../components/ui";
 import type { FitActivity } from "../lib/fitAnalysis";
-import { collectFitFiles } from "../lib/fitFiles";
+import { collectFitFiles, expandArchive, type NamedBytes } from "../lib/fitFiles";
+import { downloadActivity, GarminSyncError, loadGarmin, markSeen } from "../lib/garminSync";
 import { clock, niceDate } from "../lib/format";
 import { describeIntervals } from "../lib/intervals";
 import { navigate } from "../lib/router";
@@ -18,40 +19,73 @@ type Stage =
   | { kind: "review"; rows: ImportRow[]; maxHr: number | null; planDays: PlanDay[]; skipped: [string, number][]; failed: string[] }
   | { kind: "saving" };
 
-/** Garmin-Dateien einlesen: einzeln, mehrere oder als ZIP. Vorschau mit erkannter Zone und Art, dann importieren. */
-export function FitImport() {
+/** Garmin-Dateien einlesen: einzeln, mehrere oder als ZIP. Vorschau mit erkannter Zone und Art, dann importieren.
+    `garmin`: die neuen Aktivitäten direkt über den Garmin-Sync laden. */
+export function FitImport({ garmin = false }: { garmin?: boolean }) {
   const today = useToday();
   const plans = useLiveQuery(() => db.runPlans.orderBy("order").toArray(), []);
-  const [stage, setStage] = useState<Stage>({ kind: "pick" });
+  const [stage, setStage] = useState<Stage>(garmin ? { kind: "reading", done: 0, total: 0 } : { kind: "pick" });
+  // Garmin-Kennungen dieses Imports; nach dem Speichern nicht mehr anbieten
+  const garminIds = useRef<number[]>([]);
+
+  const parse = async (fits: NamedBytes[], failed: string[]) => {
+    const { parseFit } = await import("../lib/fit");
+    const activities: FitActivity[] = [];
+    const reasons = new Map<string, number>();
+    for (let i = 0; i < fits.length; i++) {
+      let r;
+      try { r = parseFit(fits[i].bytes); } catch { r = { ok: false as const, reason: "Datei ist beschädigt." }; }
+      if (r.ok) activities.push(r.activity);
+      else reasons.set(r.reason, (reasons.get(r.reason) ?? 0) + 1);
+      // Ab und zu Luft holen, damit die Anzeige mitläuft
+      if (i % 20 === 19) { setStage({ kind: "reading", done: i + 1, total: fits.length }); await new Promise((res) => setTimeout(res)); }
+    }
+    const prepared = await prepareImport(activities);
+    setStage({ kind: "review", ...prepared, skipped: [...reasons.entries()], failed });
+  };
 
   const read = async (list: FileList | null) => {
     if (!list?.length) return;
     setStage({ kind: "reading", done: 0, total: list.length });
     try {
-      const [{ parseFit }, { fits, failed }] = await Promise.all([import("../lib/fit"), collectFitFiles([...list])]);
-      const activities: FitActivity[] = [];
-      const reasons = new Map<string, number>();
-      for (let i = 0; i < fits.length; i++) {
-        let r;
-        try { r = parseFit(fits[i].bytes); } catch { r = { ok: false as const, reason: "Datei ist beschädigt." }; }
-        if (r.ok) activities.push(r.activity);
-        else reasons.set(r.reason, (reasons.get(r.reason) ?? 0) + 1);
-        // Ab und zu Luft holen, damit die Anzeige mitläuft
-        if (i % 20 === 19) { setStage({ kind: "reading", done: i + 1, total: fits.length }); await new Promise((res) => setTimeout(res)); }
-      }
+      const { fits, failed } = await collectFitFiles([...list]);
       if (!fits.length && !failed.length) { toast("Keine .fit-Dateien gefunden."); setStage({ kind: "pick" }); return; }
-      const prepared = await prepareImport(activities);
-      setStage({ kind: "review", ...prepared, skipped: [...reasons.entries()], failed });
+      await parse(fits, failed);
     } catch {
       toast("Die Dateien konnten nicht gelesen werden.");
       setStage({ kind: "pick" });
     }
   };
 
+  const started = useRef(false);
+  useEffect(() => {
+    if (!garmin || started.current) return;
+    started.current = true;
+    (async () => {
+      const c = loadGarmin();
+      if (!c?.pending.length) { toast("Keine neuen Einheiten von Garmin."); setStage({ kind: "pick" }); return; }
+      const fits: NamedBytes[] = [];
+      const failed: string[] = [];
+      for (let i = 0; i < c.pending.length; i++) {
+        setStage({ kind: "reading", done: i, total: c.pending.length });
+        const id = c.pending[i];
+        try {
+          fits.push(...await expandArchive(`${id}.zip`, await downloadActivity(c, id)));
+          garminIds.current.push(id);
+        } catch (e) {
+          if (e instanceof GarminSyncError && !fits.length && i === 0) { toast(e.message); setStage({ kind: "pick" }); return; }
+          failed.push(`Garmin-Aktivität ${id}`);
+        }
+      }
+      await parse(fits, failed);
+    })().catch(() => { toast("Garmin-Sync fehlgeschlagen."); setStage({ kind: "pick" }); });
+  }, [garmin]);
+
   const save = async (rows: ImportRow[]) => {
     setStage({ kind: "saving" });
     try {
       const { created, merged } = await applyImport(rows, today);
+      markSeen(garminIds.current);
       toast([created && `${created} neu`, merged && `${merged} ergänzt`].filter(Boolean).join(", ") || "Nichts importiert");
       navigate("history", true);
     } catch {
@@ -62,9 +96,9 @@ export function FitImport() {
 
   return (
     <div>
-      <Header title="Garmin-Import" onBack />
+      <Header title={garmin ? "Neu von Garmin" : "Garmin-Import"} onBack />
       {stage.kind === "pick" && <Pick onFiles={read} />}
-      {stage.kind === "reading" && <p className="mt-6 text-center text-sm text-soft">Lese Dateien … {stage.total > 1 ? `${stage.done} von ${stage.total}` : ""}</p>}
+      {stage.kind === "reading" && <p className="mt-6 text-center text-sm text-soft">{garmin ? "Lade von Garmin" : "Lese Dateien"} … {stage.total > 1 ? `${stage.done} von ${stage.total}` : ""}</p>}
       {stage.kind === "saving" && <p className="mt-6 text-center text-sm text-soft">Speichere …</p>}
       {stage.kind === "review" && plans && <Review key={stage.rows.length} stage={stage} plans={plans} onSave={save} onCancel={() => setStage({ kind: "pick" })} />}
     </div>

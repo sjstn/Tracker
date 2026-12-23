@@ -70,7 +70,7 @@ export function App() {
     case "profile": screen = <Profile />; break;
     case "week": screen = <Week />; break;
     case "goals": screen = <Goals />; break;
-    case "import": screen = <FitImport />; break;
+    case "import": screen = <FitImport garmin={params.garmin === "1"} key={params.garmin ?? ""} />; break;
     case "calendar": screen = <Calendar day={params.day} />; break;
     case "coach": screen = <Coach week={params.week} plan={params.plan === "1"} key={`${params.week ?? ""}${params.plan ?? ""}`} />; break;
     case "setup": screen = <Setup startAt={params.step} key={params.step ?? "all"} />; break;
