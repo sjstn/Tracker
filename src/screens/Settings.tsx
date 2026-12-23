@@ -6,7 +6,7 @@ import { clearPlanUndo, ensureHorizon } from "../db/schedule";
 import type { CoachTargets, Settings } from "../db/types";
 import { coachTargets, FOCUS_TARGETS } from "../lib/coach";
 import { useGarmin } from "../components/useGarmin";
-import { checkGarmin, GarminSyncError, listActivities, normalizeWorkerUrl, saveGarmin, setGarminError } from "../lib/garminSync";
+import { BATCH, checkGarmin, GarminSyncError, listActivities, normalizeWorkerUrl, queueAll, saveGarmin, setGarminError } from "../lib/garminSync";
 import { addDays } from "../lib/days";
 import { Button, Card, Empty, Field, Header, Input, Select, toast } from "../components/ui";
 import { saveBackupFile } from "../components/saveBackupFile";
@@ -172,6 +172,23 @@ function GarminSettings() {
   const [token, setToken] = useState("");
   const [since, setSince] = useState(config?.since ?? addDays(today, -14));
   const [busy, setBusy] = useState(false);
+  const [listed, setListed] = useState<number | null>(null);
+
+  const fetchAll = async () => {
+    if (!confirm("Alle Aktivitäten von Garmin holen? Die App lädt die Liste und importiert dann in Blöcken von je " + BATCH + ". Schon Importiertes wird übersprungen, du kannst jederzeit unterbrechen und später weitermachen.")) return;
+    setBusy(true); setListed(0);
+    try {
+      // Startzeiten der schon importierten Einheiten, die müssen nicht noch einmal geladen werden
+      const imported = new Set((await db.runs.toArray()).map((r) => r.fitKey?.split("|")[0]).filter((k): k is string => !!k));
+      const n = await queueAll(imported, setListed);
+      setGarminError(null);
+      if (!n) { toast("Nichts Neues, alles ist schon da."); return; }
+      toast(`${n} ältere ${n === 1 ? "Einheit" : "Einheiten"} gefunden`);
+      navigate("import?garmin=1");
+    } catch (e) {
+      toast(e instanceof GarminSyncError ? e.message : "Garmin-Sync fehlgeschlagen.");
+    } finally { setBusy(false); setListed(null); }
+  };
 
   const connect = async () => {
     const u = normalizeWorkerUrl(url);
@@ -181,7 +198,7 @@ function GarminSettings() {
     setBusy(true);
     try {
       await listActivities({ url: u, token: t }, today);
-      saveGarmin({ url: u, token: t, since, lastCheck: null, seen: config?.seen ?? [], pending: [] });
+      saveGarmin({ url: u, token: t, since, lastCheck: null, seen: config?.seen ?? [], pending: [], backlog: config?.backlog ?? [] });
       setGarminError(null);
       setToken("");
       const n = await checkGarmin(today);
@@ -215,12 +232,24 @@ function GarminSettings() {
           </div>
         </Card>
       )}
+      {config && (
+        <Card className="mb-3 p-4 text-sm">
+          <p className="font-semibold">Alle Aktivitäten</p>
+          <p className="mt-1 text-soft">Holt deine ganze Garmin-Geschichte: Läufe, Rad und Schwimmen. Kalender, Coach und Ziele haben dann alles.</p>
+          {config.backlog.length > 0 && <p className="mt-2">Noch <b className="font-semibold">{config.backlog.length}</b> {config.backlog.length === 1 ? "ältere Einheit" : "ältere Einheiten"} zu importieren.</p>}
+          {listed !== null && <p className="mt-2 text-soft" aria-live="polite">Liste wird geladen … {listed} Aktivitäten</p>}
+          <div className={`mt-3 grid gap-2 ${config.backlog.length ? "grid-cols-2" : ""}`}>
+            {config.backlog.length > 0 && <Button variant="plate" disabled={busy} onClick={() => navigate("import?garmin=1")}>Weiter importieren</Button>}
+            <Button disabled={busy} onClick={fetchAll}>{config.backlog.length ? "Liste neu laden" : "Alle Aktivitäten holen"}</Button>
+          </div>
+        </Card>
+      )}
       <Card className="grid gap-3 p-4">
         <Field label="Worker-Adresse"><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://tracker-garmin-sync.….workers.dev" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></Field>
         <Field label="Sync-Schlüssel" hint={config ? "Leer lassen, um den gespeicherten zu behalten." : "Den Schlüssel, den du beim Einrichten des Workers als SYNC_TOKEN gesetzt hast."}>
           <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
         </Field>
-        <Field label="Aktivitäten ab" hint="Ältere holst du bei Bedarf per Datei-Import."><Input type="date" max={today} value={since} onChange={(e) => setSince(e.target.value)} /></Field>
+        <Field label="Aktivitäten ab" hint="Ab diesem Tag prüft die App regelmäßig auf Neues. Ältere holst du mit „Alle Aktivitäten holen“."><Input type="date" max={today} value={since} onChange={(e) => setSince(e.target.value)} /></Field>
         <Button variant="plate" disabled={busy} onClick={connect}>{config ? "Speichern und testen" : "Verbinden"}</Button>
       </Card>
     </>

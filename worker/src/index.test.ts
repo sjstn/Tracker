@@ -49,18 +49,25 @@ describe("Aktivitäten", () => {
   it("Liste nur mit den nötigen Feldern, Garmin-Zugang wird wiederverwendet", async () => {
     const f = garmin({
       ...ok(),
-      "/activitylist-service": () => Response.json([{ activityId: 42, activityName: "Morgenlauf", startTimeLocal: "2026-12-22 07:00:00", activityType: { typeKey: "running" }, duration: 2700.5, distance: 7500, ownerFullName: "geheim" }]),
+      "/activitylist-service": () => Response.json([{ activityId: 42, activityName: "Morgenlauf", startTimeLocal: "2026-12-22 07:00:00", startTimeGMT: "2026-12-22 06:00:00", activityType: { typeKey: "running" }, duration: 2700.5, distance: 7500, ownerFullName: "geheim" }]),
     });
     const res = await handle(req("/activities?since=2026-12-01", { token: TOKEN, origin: env.ALLOWED_ORIGIN }), env, f);
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
-    expect(await res.json()).toEqual({ activities: [{ id: 42, start: "2026-12-22 07:00:00", type: "running", seconds: 2700.5, meters: 7500 }] });
+    expect(await res.json()).toEqual({ activities: [{ id: 42, start: "2026-12-22 07:00:00", startGmt: "2026-12-22 06:00:00", type: "running", seconds: 2700.5, meters: 7500 }], start: 0, limit: 100 });
     await handle(req("/activities?since=2026-12-01", { token: TOKEN }), env, f);
     expect(f.mock.calls.filter(([u]) => String(u).includes("/token"))).toHaveLength(1);
     expect(String(f.mock.calls[1][0])).toContain("startDate=2026-12-01");
   });
-  it("ungültiges Datum wird abgelehnt", async () => {
+  it("ungültiges Datum oder ungültige Position wird abgelehnt", async () => {
     expect((await handle(req("/activities?since=gestern", { token: TOKEN }), env, garmin(ok()))).status).toBe(400);
+    for (const s of ["-1", "abc", "1e3", "999999", "20001"]) expect((await handle(req(`/activities?since=2026-12-01&start=${s}`, { token: TOKEN }), env, garmin(ok()))).status).toBe(400);
+  });
+  it("blättert mit start", async () => {
+    const f = garmin({ ...ok(), "/activitylist-service": () => Response.json([]) });
+    const res = await handle(req("/activities?since=2000-01-01&start=200", { token: TOKEN }), env, f);
+    expect(await res.json()).toEqual({ activities: [], start: 200, limit: 100 });
+    expect(String(f.mock.calls.at(-1)![0])).toContain("start=200&limit=100");
   });
   it("Datei wird als ZIP durchgereicht", async () => {
     const f = garmin({ ...ok(), "/download-service/files/activity/42": () => new Response(new Uint8Array([80, 75, 3, 4])) });
@@ -80,6 +87,6 @@ describe("Aktivitäten", () => {
     expect((await handle(req("/activities?since=2026-12-01", { token: TOKEN }), env, f)).status).toBe(200);
   });
   it("slimActivity verträgt fehlende Felder", () => {
-    expect(slimActivity({ activityId: 1 })).toEqual({ id: 1, start: null, type: null, seconds: null, meters: null });
+    expect(slimActivity({ activityId: 1 })).toEqual({ id: 1, start: null, startGmt: null, type: null, seconds: null, meters: null });
   });
 });

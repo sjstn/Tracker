@@ -4,7 +4,7 @@ Holt deine Aktivitäten aus der **Garmin Connect Personal API** und reicht sie a
 
 ## Kosten: keine
 
-- Cloudflare Workers **Free-Plan**: 100.000 Anfragen pro Tag. Ein Sync braucht 1 Anfrage plus 1 je neue Aktivität.
+- Cloudflare Workers **Free-Plan**: 100.000 Anfragen pro Tag. Ein Sync braucht 1 Anfrage plus 1 je neue Aktivität. „Alle Aktivitäten holen“ braucht 1 Anfrage je 100 Aktivitäten in der Liste plus 1 je Download, auch bei mehreren Jahren nur wenige tausend.
 - Hinterlege bei Cloudflare **kein Zahlungsmittel** und buche keinen „Workers Paid“-Plan. Dann kann nichts berechnet werden. Im schlimmsten Fall antwortet der Worker bis zum nächsten Tag mit einem Fehler.
 - Der Worker nutzt keinen kostenpflichtigen Dienst: kein KV, keine Datenbank, kein Cron.
 - Die Garmin Personal API ist für die eigene, nicht kommerzielle Nutzung gedacht.
@@ -49,6 +49,10 @@ Holt deine Aktivitäten aus der **Garmin Connect Personal API** und reicht sie a
    ```
    Am Ende steht die Adresse, z. B. `https://tracker-garmin-sync.name.workers.dev`.
 7. **In der App:** Ich → Garmin-Sync → Adresse und Sync-Schlüssel eintragen → „Verbinden“. Den Schlüssel kannst du auf dem Mac kopieren und auf dem iPhone einfügen (gleiche Apple-ID, Handoff).
+
+## Nach einem Update des Workers
+
+Ändert sich `worker/src/index.ts` (zum Beispiel für „Alle Aktivitäten holen“), im Ordner `worker/` einmal `npx wrangler deploy` ausführen. Die Secrets bleiben erhalten. Meldet die App „Der Worker kann noch nicht blättern“, fehlt genau dieser Schritt.
 
 ## Einmal im Jahr
 
