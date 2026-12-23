@@ -5,6 +5,7 @@ import { deleteSession } from "../db/repo";
 import { Button, Card, Empty, Header, toast } from "../components/ui";
 import { clock, fmt, isoDate, localDay, monthLabel, niceDate } from "../lib/format";
 import { navigate } from "../lib/router";
+import { describeIntervals } from "../lib/intervals";
 import { zoneCheck } from "../lib/hrZones";
 import { fmtDistance, sportLabel, swimStyleLabel, tempo } from "../lib/sports";
 
@@ -51,7 +52,7 @@ async function loadItems(limit?: number): Promise<Item[]> {
       }
       return {
         kind: "run", id: r.id!, day: r.date, ts: r.date + "T12:00:00", title: `${sportLabel(r.sport)}${style}, ${fmtDistance(r.sport, r.km)}`,
-        meta: `${niceDate(r.date)}, ${clock(r.seconds)}${t ? `, ${t.value} ${t.unit}` : ""}${hr}`, detail: r.note ?? "",
+        meta: `${niceDate(r.date)}, ${clock(r.seconds)}${t ? `, ${t.value} ${t.unit}` : ""}${hr}`, detail: [r.intervals ? describeIntervals(r.sport, r.intervals, r.pauseSeconds ?? null) : "", r.note ?? ""].filter(Boolean).join(" · "),
       };
     }),
     ...planDays.filter((d) => d.date <= isoDate()).flatMap((d) => d.items.filter((i) => i.status === "skipped").map((i): Item => ({

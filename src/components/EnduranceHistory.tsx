@@ -27,10 +27,10 @@ export function EnduranceHistory({ plan, runs, maxHr }: { plan: RunPlan; runs: R
   const range: [string, string] = [list[0].date, list[list.length - 1].date];
   const zone = plan.hrZone && maxHr ? zoneRange(maxHr, plan.hrZone as HrZone) : null;
   const progress = plan.hrZone ? zoneProgress(list) : null;
-  const style = swim && list[0].swimStyle ? ` (${swimStyleLabel(list[0].swimStyle)})` : "";
+  const kinds = [swim && list[0].swimStyle ? swimStyleLabel(list[0].swimStyle) : "", list[0].intervals ? "Intervalle" : ""].filter(Boolean).join(", ");
 
   return (
-    <Section title={`Verlauf${style}`}>
+    <Section title={kinds ? `Verlauf (${kinds})` : "Verlauf"}>
       <Card className="grid gap-4 p-3">
         <div>
           <p className="mb-1 text-sm font-medium">Tempo <span className="font-normal text-soft">(oben = schneller)</span></p>

@@ -1,6 +1,6 @@
 import { RUN_PLAN_FIELD_DEFAULTS } from "../db/db";
 import { describe, expect, it } from "vitest";
-import { checkRun, describeTarget, formFromRunPlan, runPlanFromForm, validateRunPlan, type RunPlanForm } from "./runTarget";
+import { blankRunPlanForm, checkRun, describeTarget, formFromRunPlan, runPlanFromForm, validateRunPlan, type RunPlanForm } from "./runTarget";
 
 const z2 = { sport: "run" as const, hrZone: null, targetKind: "duration" as const, targetValue: 45 * 60, paceMin: 390, paceMax: 420 };
 const longrun = { sport: "run" as const, hrZone: null, targetKind: "distance" as const, targetValue: 15, paceMin: 375, paceMax: 405 };
@@ -55,13 +55,13 @@ describe("Ziele je Sportart und Zone", () => {
 
 describe("Arten-Formular", () => {
   const ok: RunPlanForm = { name: "Zone 2", sport: "run", swimStyle: "", targetKind: "duration", target: "45", paceFrom: "6,30", paceTo: "7:00",
-    hrZone: "", incrementType: "", increment: "", cap: "" };
+    hrZone: "", incrementType: "", increment: "", cap: "", intervalBy: "distance", intervals: [], pause: { min: "", sec: "" } };
 
   it("wandelt Minuten und Pace in Sekunden und zurück", () => {
     expect(validateRunPlan(ok)).toEqual({});
     const p = runPlanFromForm(ok);
     expect(p).toEqual({ name: "Zone 2", sport: "run", swimStyle: null, targetKind: "duration", targetValue: 2700, paceMin: 390, paceMax: 420,
-      hrZone: null, incrementType: null, incrementValue: null, targetCap: null });
+      hrZone: null, incrementType: null, incrementValue: null, targetCap: null, intervals: null, pauseSeconds: null });
     expect(formFromRunPlan({ ...RUN_PLAN_FIELD_DEFAULTS, ...p, id: 1, order: 0 })).toEqual({ ...ok, paceFrom: "6:30" });
   });
 
@@ -94,5 +94,29 @@ describe("Arten-Formular", () => {
     expect(validateRunPlan({ ...ok, paceFrom: "", paceTo: "" })).toEqual({});
     expect(validateRunPlan({ ...ok, incrementType: "fixed", increment: "5", cap: "40" }).cap).toBe("Die Obergrenze muss über dem Ziel liegen.");
     expect(validateRunPlan({ ...ok, incrementType: "fixed", increment: "", cap: "60" }).increment).toBeTruthy();
+  });
+});
+
+describe("Ziel Intervalle", () => {
+  const f: RunPlanForm = { ...blankRunPlanForm("Intervall"), targetKind: "intervals", target: "", intervalBy: "distance",
+    intervals: [{ dist: "800", min: "", sec: "" }, { dist: "800", min: "", sec: "" }], pause: { min: "2", sec: "" } };
+  it("speichern, beschreiben und wieder laden", () => {
+    const p = runPlanFromForm(f);
+    expect(p).toMatchObject({ targetKind: "intervals", targetValue: 0, intervals: [{ km: 0.8, seconds: null }, { km: 0.8, seconds: null }], pauseSeconds: 120, incrementType: null });
+    expect(describeTarget(p)).toBe("2 × 800 m, 2:00 Pause");
+    expect(formFromRunPlan({ ...RUN_PLAN_FIELD_DEFAULTS, ...p, id: 1, order: 0 })).toEqual(f);
+  });
+  it("jede Einheit braucht einen Wert", () => {
+    expect(validateRunPlan(f)).toEqual({});
+    expect(validateRunPlan({ ...f, intervals: [...f.intervals, { dist: "", min: "", sec: "" }] }).intervals).toBeTruthy();
+    expect(validateRunPlan({ ...f, intervals: [] }).intervals).toBeTruthy();
+  });
+  it("andere Ziele speichern keine Einheiten", () => {
+    expect(runPlanFromForm({ ...f, targetKind: "duration", target: "45" })).toMatchObject({ intervals: null, pauseSeconds: null });
+  });
+  it("Steigerung aus einem früheren Ziel wird ignoriert", () => {
+    const g: RunPlanForm = { ...f, incrementType: "fixed", increment: "", cap: "" };
+    expect(validateRunPlan(g)).toEqual({});
+    expect(runPlanFromForm(g).incrementType).toBeNull();
   });
 });

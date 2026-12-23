@@ -4,13 +4,16 @@ import { db } from "../db/db";
 import { deleteRun, saveRun } from "../db/repo";
 import { findItem } from "../db/schedule";
 import type { Run, RunPlan, Sport, SwimStyle } from "../db/types";
+import { IntervalList, PauseFields } from "../components/IntervalList";
 import { Button, Card, Empty, Field, Header, Input, NumberInput, Segments, Select, toast } from "../components/ui";
 import { useMaxHr } from "../components/useMaxHr";
 import { compareRuns, describeGuidance, guidance, lastComparable, raisedHint } from "../lib/endurance";
 import { clock, fmtInput, fmtMinutes, fmtPace, isoDate, niceDate, num } from "../lib/format";
 import { NO_ZONES_HINT, zoneCheck, zoneRange } from "../lib/hrZones";
+import { blankRow, completeIntervals, describeIntervals, incompleteRows, isBlankRow, pauseFromRow, pauseToRow, plannedBy, rowsFromIntervals, sumIntervals } from "../lib/intervals";
 import { back, navigate } from "../lib/router";
-import { checkRun, describeTarget } from "../lib/runTarget";
+import { clearRunDraft, loadRunDraft, saveRunDraft } from "../lib/runDraft";
+import { checkRun, describeTarget, hasNumericTarget } from "../lib/runTarget";
 import { fmtDistance, kmFromLaps, sportLabel, SPORTS, SWIM_STYLES, tempo } from "../lib/sports";
 
 const SPORT_OPTIONS = SPORTS.map((s) => [s.id, s.label] as const);
@@ -29,17 +32,24 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
   const plans = useLiveQuery(() => db.runPlans.orderBy("order").toArray(), []);
   const maxHr = useMaxHr();
 
-  const [date, setDate] = useState(isoDate());
-  const [sport, setSport] = useState<Sport | null>(null);
-  const [chosenPlanId, setChosenPlanId] = useState<number | null>(null);
-  const [swimStyle, setSwimStyle] = useState<SwimStyle | null>(null);
+  // Zwischenstand eines angefangenen Intervall-Eintrags
+  const [draft, setDraft] = useState(() => (id ? null : loadRunDraft(itemId, isoDate())));
+  const [date, setDate] = useState(draft?.date ?? isoDate());
+  const [sport, setSport] = useState<Sport | null>(draft?.sport ?? null);
+  const [chosenPlanId, setChosenPlanId] = useState<number | null>(draft?.planId ?? null);
+  const [swimStyle, setSwimStyle] = useState<SwimStyle | null>(draft?.swimStyle ?? null);
+  const [mode, setMode] = useState<"single" | "intervals">(draft ? "intervals" : "single");
+  const [rows, setRows] = useState(draft?.rows ?? [blankRow()]);
+  const [pause, setPause] = useState(draft?.pause ?? { min: "", sec: "" });
+  const [touched, setTouched] = useState(!!draft);
+  const [prefill, setPrefill] = useState([blankRow()]); // zuletzt aus einem Plan übernommene Einheiten
   const [byLaps, setByLaps] = useState(false);
   const [poolChoice, setPool] = useState<25 | 50 | null>(null);
   const [laps, setLaps] = useState("");
   const [dist, setDist] = useState(""); // km, beim Schwimmen Meter
   const [h, setH] = useState(""), [m, setM] = useState(""), [s, setS] = useState("");
-  const [hr, setHr] = useState("");
-  const [note, setNote] = useState("");
+  const [hr, setHr] = useState(draft?.hr ?? "");
+  const [note, setNote] = useState(draft?.note ?? "");
 
   useEffect(() => {
     if (!existing) return;
@@ -47,10 +57,29 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
     setHr(existing.avgHr !== null ? String(existing.avgHr) : "");
     setDist(existing.sport === "swim" ? String(Math.round(existing.km * 1000)) : fmtInput(existing.km));
     if (existing.laps && existing.poolLength) { setByLaps(true); setLaps(String(existing.laps)); setPool(existing.poolLength); }
+    if (existing.intervals) { setMode("intervals"); setRows(rowsFromIntervals(existing.sport, existing.intervals)); setPause(pauseToRow(existing.pauseSeconds ?? null)); }
     const sec = existing.seconds;
     setH(sec >= 3600 ? String(Math.floor(sec / 3600)) : ""); setM(String(Math.floor((sec % 3600) / 60))); setS(String(sec % 60));
   }, [existing]);
-  useEffect(() => { if (!id && planned?.date) setDate(planned.date); }, [id, planned?.date]);
+  useEffect(() => { if (!id && planned?.date && (!draft || draft.date === draft.plannedDate)) setDate(planned.date); }, [id, draft, planned?.date]);
+  useEffect(() => {
+    if (id || !touched || sport === null) return;
+    if (mode === "intervals") saveRunDraft(itemId, { date, plannedDate: planned?.date ?? null, sport, planId: chosenPlanId, swimStyle, rows, pause, hr, note }, isoDate());
+    else clearRunDraft(itemId);
+  }, [id, itemId, touched, mode, date, planned?.date, sport, chosenPlanId, swimStyle, rows, pause, hr, note]);
+
+  const applyPlan = (p: RunPlan | null) => {
+    if (p?.targetKind === "intervals" && p.intervals) {
+      const list = rowsFromIntervals(p.sport, p.intervals);
+      setMode("intervals"); setRows(list); setPrefill(list); setPause(pauseToRow(p.pauseSeconds ?? null));
+    } else { setMode("single"); setRows([blankRow()]); setPrefill([blankRow()]); setPause({ min: "", sec: "" }); }
+    if (p) setSport(p.sport);
+  };
+  // Die Art hat inzwischen eine andere Sportart: Der Zwischenstand passt nicht mehr
+  useEffect(() => {
+    if (!draft || !planned?.plan || planned.plan.sport === draft.sport) return;
+    clearRunDraft(itemId); setDraft(null); setTouched(false); setSwimStyle(null); applyPlan(planned.plan);
+  }, [draft, planned?.plan, itemId]);
 
   // Startwerte für neue Einträge: Sportart der Art, sonst der jüngsten Einheit; Stil und Bahnlänge vom letzten Schwimmen
   const latest = (runs ?? []).reduce<Run | null>((a, r) => (!a || r.date > a.date || (r.date === a.date && (r.id ?? 0) > (a.id ?? 0)) ? r : a), null);
@@ -58,6 +87,7 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
   useEffect(() => {
     if (id || sport !== null || planned === undefined || runs === undefined) return;
     setSport(planned.plan?.sport ?? latest?.sport ?? "run");
+    if (planned.plan) applyPlan(planned.plan);
   }, [id, sport, planned, runs, latest?.sport]);
 
   if (id && existing === null) return <div><Header title="Eintrag" onBack /><Empty>Diesen Eintrag gibt es nicht mehr.</Empty></div>;
@@ -70,15 +100,18 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
   const lastPool = runs.filter((r) => r.sport === "swim" && r.poolLength).sort((a, b) => b.date.localeCompare(a.date))[0]?.poolLength;
   const pool: 25 | 50 = poolChoice ?? lastPool ?? 25;
   const lapsN = Math.round(num(laps));
-  const km = swim ? (byLaps ? (lapsN > 0 ? kmFromLaps(lapsN, pool) : 0) : num(dist) / 1000) : num(dist);
-  const seconds = (num(h) || 0) * 3600 + (num(m) || 0) * 60 + (num(s) || 0);
+  const byIntervals = mode === "intervals";
+  const done = byIntervals ? completeIntervals(sport, rows) : [];
+  const total = sumIntervals(done);
+  const km = byIntervals ? total.km : swim ? (byLaps ? (lapsN > 0 ? kmFromLaps(lapsN, pool) : 0) : num(dist) / 1000) : num(dist);
+  const seconds = byIntervals ? total.seconds : (num(h) || 0) * 3600 + (num(m) || 0) * 60 + (num(s) || 0);
   const avgHr = Math.round(num(hr)) || null;
   const t = tempo(sport, km, seconds);
 
-  const cur = { id, date, sport, runPlanId: plan?.id ?? null, swimStyle: swim ? style : null };
+  const cur = { id, date, sport, runPlanId: plan?.id ?? null, swimStyle: swim ? style : null, intervals: byIntervals };
   const last = lastComparable(runs, cur);
   const lastWithHr = lastComparable(runs.filter((r) => r.avgHr !== null), cur);
-  const orient = !id && plan ? guidance(plan, lastWithHr) : null;
+  const orient = !id && plan && !byIntervals ? guidance(plan, lastWithHr) : null;
   // Zonen-Grenzen: beim Bearbeiten die gespeicherten, sonst die aktuellen aus dem Profil
   const range = id
     ? existing?.hrZone && existing.hrZoneMin !== null && existing.hrZoneMax !== null ? { zone: existing.hrZone, min: existing.hrZoneMin, max: existing.hrZoneMax } : null
@@ -89,16 +122,25 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
   const raised = !id && plan ? raisedHint(plan, runs.filter((r) => r.runPlanId === plan.id)) : null;
   const title = id ? `${sportLabel(sport)} bearbeiten` : plan?.name ?? planned.label ?? sportLabel(sport);
 
+  const plannedCount = plan?.targetKind === "intervals" ? plan.intervals?.length ?? 0 : 0;
+
   const save = async () => {
+    if (byIntervals) {
+      if (!done.length) { toast("Trag mindestens eine Einheit mit Distanz und Zeit ein."); return; }
+      const open = incompleteRows(sport, rows);
+      if (open && !confirm(`${open === 1 ? "Eine Einheit ist" : `${open} Einheiten sind`} nicht vollständig (Distanz und Zeit) und ${open === 1 ? "wird" : "werden"} weggelassen. Trotzdem speichern?`)) return;
+    }
     if (!(km > 0) || !(seconds > 0)) { toast(swim ? "Trag Strecke und Zeit ein." : "Trag Distanz und Zeit ein."); return; }
     if (avgHr !== null && (avgHr < 40 || avgHr > 230)) { toast("Der Puls passt nicht, trag einen Wert zwischen 40 und 230 ein."); return; }
     const planItemId = existing?.planItemId ?? itemId;
     const runPlanId = existing?.runPlanId ?? plan?.id;
     await saveRun({
       date: date || isoDate(), km, seconds: Math.round(seconds), note: note.trim() || null, sport, avgHr,
-      swimStyle: swim ? style : null, poolLength: swim && byLaps ? pool : null, laps: swim && byLaps ? lapsN : null,
+      swimStyle: swim ? style : null, poolLength: swim && byLaps && !byIntervals ? pool : null, laps: swim && byLaps && !byIntervals ? lapsN : null,
+      intervals: byIntervals ? done : null, pauseSeconds: byIntervals ? pauseFromRow(pause) : null,
       ...(planItemId ? { planItemId } : {}), ...(runPlanId ? { runPlanId } : {}),
     }, id);
+    if (!id) clearRunDraft(itemId);
     const after = !id && plan ? await db.runPlans.get(plan.id!) : undefined;
     if (after && plan && after.targetValue !== plan.targetValue) {
       toast(`Gespeichert – nächstes Ziel: ${after.targetKind === "duration" ? fmtMinutes(after.targetValue) : fmtDistance(after.sport, after.targetValue)}`);
@@ -135,13 +177,30 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
         </Card>
       )}
 
+      {draft && (
+        <p className="mb-4 flex items-center justify-between gap-3 text-sm text-soft">
+          Dein Zwischenstand ist noch da.
+          <button type="button" className="min-h-9 font-semibold text-plate-ink" onClick={() => {
+            if (!confirm("Zwischenstand verwerfen und neu anfangen?")) return;
+            clearRunDraft(itemId); setDraft(null); setTouched(false); setHr(""); setNote(""); setSwimStyle(null);
+            setDist(""); setByLaps(false); setLaps(""); setH(""); setM(""); setS(""); setDate(planned.date ?? isoDate()); applyPlan(plan);
+          }}>Neu anfangen</button>
+        </p>
+      )}
+
       <div className="grid gap-4">
         <Segments label="Sportart" value={sport} options={SPORT_OPTIONS} cols={2} disabled={!!fixedPlan}
-          onChange={(v) => { setSport(v); setChosenPlanId(null); setDist(""); setByLaps(false); }} />
+          onChange={(v) => { setSport(v); setChosenPlanId(null); setDist(""); setByLaps(false); setRows(rows.map((r) => ({ ...r, dist: "" }))); }} />
 
         {!id && !fixedPlan && sameArtPlans.length > 0 && (
           <Field label="Art (optional)">
-            <Select value={chosenPlanId && plan ? String(chosenPlanId) : ""} onChange={(v) => setChosenPlanId(v ? Number(v) : null)}
+            <Select value={chosenPlanId && plan ? String(chosenPlanId) : ""} onChange={(v) => {
+              setChosenPlanId(v ? Number(v) : null);
+              const next = plans.find((p) => p.id === Number(v)) ?? null;
+              // Nur vorbelegen, solange nichts Eigenes eingetragen ist
+              const untouched = !dist && !h && !m && !s && !laps && (rows.every(isBlankRow) || JSON.stringify(rows) === JSON.stringify(prefill));
+              if (untouched && (next?.targetKind === "intervals" || plannedCount > 0)) applyPlan(next);
+            }}
               options={[["", "Keine"], ...sameArtPlans.map((p) => [String(p.id), p.name] as [string, string])]} />
           </Field>
         )}
@@ -149,44 +208,57 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
         {swim && (
           <>
             <Segments label="Stil" value={style} options={STYLE_OPTIONS} cols={3} onChange={setSwimStyle} />
-            <Segments label="Strecke eintragen als" value={byLaps ? "laps" : "m"} options={[["m", "Meter"], ["laps", "Bahnen"]]}
-              onChange={(v) => setByLaps(v === "laps")} />
+            {!byIntervals && <Segments label="Strecke eintragen als" value={byLaps ? "laps" : "m"} options={[["m", "Meter"], ["laps", "Bahnen"]]}
+              onChange={(v) => setByLaps(v === "laps")} />}
           </>
         )}
 
-        <div className="grid grid-cols-2 gap-3">
+        <Segments label="Ablauf" value={mode} options={[["single", "Am Stück"], ["intervals", "Intervalle"]]} onChange={(v) => { setMode(v); setTouched(true); }} />
+
+        <div className={`grid gap-3 ${byIntervals ? "" : "grid-cols-2"}`}>
           <Field label="Datum"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-          {!swim && <Field label="Distanz in km"><NumberInput value={dist} onChange={setDist} placeholder={sport === "run" ? "5,0" : "20,0"} className="tnum" /></Field>}
-          {swim && !byLaps && <Field label="Strecke in m"><NumberInput decimal={false} value={dist} onChange={setDist} placeholder="1000" className="tnum" /></Field>}
-          {swim && byLaps && (
+          {!byIntervals && !swim && <Field label="Distanz in km"><NumberInput value={dist} onChange={setDist} placeholder={sport === "run" ? "5,0" : "20,0"} className="tnum" /></Field>}
+          {!byIntervals && swim && !byLaps && <Field label="Strecke in m"><NumberInput decimal={false} value={dist} onChange={setDist} placeholder="1000" className="tnum" /></Field>}
+          {!byIntervals && swim && byLaps && (
             <Field label="Bahnen" hint={lapsN > 0 ? `= ${fmtDistance("swim", km)}` : undefined}>
               <NumberInput decimal={false} value={laps} onChange={setLaps} placeholder="40" className="tnum" />
             </Field>
           )}
         </div>
-        {swim && byLaps && <Segments label="Bahnlänge" value={String(pool) as "25" | "50"} options={[["25", "25 m"], ["50", "50 m"]]} onChange={(v) => setPool(Number(v) as 25 | 50)} />}
+        {!byIntervals && swim && byLaps && <Segments label="Bahnlänge" value={String(pool) as "25" | "50"} options={[["25", "25 m"], ["50", "50 m"]]} onChange={(v) => setPool(Number(v) as 25 | 50)} />}
 
-        <fieldset>
+        {byIntervals && (
+          <>
+            <div>
+              <span className="mb-1.5 block text-sm font-medium">Einheiten</span>
+              <IntervalList sport={sport} rows={rows} addBy={plannedCount ? plannedBy(plan!.intervals!) : "distance"} onChange={(r) => { setRows(r); setTouched(true); }} />
+            </div>
+            <PauseFields value={pause} onChange={(p) => { setPause(p); setTouched(true); }} />
+          </>
+        )}
+        {!byIntervals && <fieldset>
           <legend className="mb-1.5 text-sm font-medium">Zeit</legend>
           <div className="grid grid-cols-3 gap-2">
             <NumberInput decimal={false} aria-label="Stunden" placeholder="Std" value={h} onChange={setH} className="tnum" />
             <NumberInput decimal={false} aria-label="Minuten" placeholder="Min" value={m} onChange={setM} className="tnum" />
             <NumberInput decimal={false} aria-label="Sekunden" placeholder="Sek" value={s} onChange={setS} className="tnum" />
           </div>
-        </fieldset>
+        </fieldset>}
 
         <Field label="Ø Puls (optional)" hint="Steht in Garmin Connect unter Herzfrequenz.">
-          <NumberInput decimal={false} value={hr} onChange={setHr} placeholder="Schläge/min" className="tnum" />
+          <NumberInput decimal={false} value={hr} onChange={(v) => { setHr(v); setTouched(true); }} placeholder="Schläge/min" className="tnum" />
         </Field>
       </div>
 
       <p className="mt-5 rounded-xl border border-line bg-surface p-4 text-4xl font-semibold tracking-tight text-plate-ink shadow-sm tnum" aria-live="polite">
         {t?.value ?? "–"}<span className="ml-2 text-base font-medium tracking-normal text-soft">{t?.unit ?? (swim ? "/100 m" : sport === "run" ? "/km" : "km/h")}</span>
+        {byIntervals && done.length > 0 && <span className="mt-1 block text-sm font-medium tracking-normal text-soft">Gesamt {fmtDistance(sport, km)} in {clock(seconds)}, ohne Pausen</span>}
       </p>
 
-      {(check || zone) && (
+      {(check || zone || (byIntervals && plannedCount > 0)) && (
         <Card className="mt-3 divide-y divide-line">
-          {check && plan && plan.targetKind !== "none" && row(plan.targetKind === "duration" ? "Dauer" : "Distanz", check.reached ? "✓ Ziel geschafft" : "Ziel nicht ganz erreicht", check.reached ? "ok" : "soft")}
+          {byIntervals && plannedCount > 0 && row("Einheiten", `${done.length >= plannedCount ? "✓ " : ""}${done.length} von ${plannedCount}`, done.length >= plannedCount ? "ok" : "soft")}
+          {check && plan && hasNumericTarget(plan.targetKind) && row(plan.targetKind === "duration" ? "Dauer" : "Distanz", check.reached ? "✓ Ziel geschafft" : "Ziel nicht ganz erreicht", check.reached ? "ok" : "soft")}
           {check?.pace && row(`Pace ${fmtPace(check.paceSec)} /km`, check.pace === "in" ? "✓ im Bereich" : check.pace === "fast" ? "schneller als geplant" : "langsamer als geplant", check.pace === "in" ? "ok" : "warn")}
           {zone && range && row(`Ø ${avgHr} · Zone ${range.zone} (${range.min}–${range.max})`, zone === "in" ? "✓ in der Zone" : zone === "high" ? "zu hoch" : "unter der Zone", zone === "in" ? "ok" : "warn")}
         </Card>
@@ -196,7 +268,7 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
         <Card className="mt-3 p-3 text-sm">
           <span className="block text-xs font-medium text-soft">Letztes Mal, {niceDate(last.date)}</span>
           <span className="mt-0.5 block tnum">
-            {fmtDistance(sport, last.km)} in {clock(last.seconds)}
+            {last.intervals ? describeIntervals(sport, last.intervals, last.pauseSeconds ?? null) : `${fmtDistance(sport, last.km)} in ${clock(last.seconds)}`}
             {(() => { const lt = tempo(sport, last.km, last.seconds); return lt ? ` · ${lt.value} ${lt.unit}` : ""; })()}
             {last.avgHr !== null ? ` · Ø ${last.avgHr}` : ""}
           </span>
@@ -207,7 +279,7 @@ export function RunForm({ id, itemId }: { id?: number; itemId?: string }) {
       )}
 
       <Field label="Notiz" className="mt-5">
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder="Strecke, Gefühl, Wetter"
+        <textarea value={note} onChange={(e) => { setNote(e.target.value); setTouched(true); }} rows={3} placeholder="Strecke, Gefühl, Wetter"
           className="w-full rounded-lg border border-line bg-surface p-3 text-ink shadow-sm outline-none placeholder:text-soft/70 focus:border-plate focus:ring-2 focus:ring-plate/30" />
       </Field>
       <div className="mt-6 grid gap-2">

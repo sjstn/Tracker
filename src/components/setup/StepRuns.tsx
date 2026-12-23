@@ -1,5 +1,5 @@
 import { defaultRunForm, nameKey } from "../../lib/presets";
-import type { RunPlanErrors, RunPlanForm } from "../../lib/runTarget";
+import { describeTarget, runPlanFromForm, type RunPlanErrors, type RunPlanForm } from "../../lib/runTarget";
 import { Card, Input, NumberInput } from "../ui";
 import { Marker } from "../plan/Marker";
 import { sportLabel } from "../../lib/sports";
@@ -23,14 +23,16 @@ export function StepRuns({ names, value, onChange, errors }: {
               <div className="flex items-center gap-2">
                 <Marker kind="runPlan" />
                 <span className="flex-1 font-semibold">{name}{f.sport !== "run" && <span className="font-normal text-soft"> · {sportLabel(f.sport)}</span>}</span>
-                <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-surface-2 p-0.5 text-xs font-medium" role="radiogroup" aria-label={`Ziel für ${name}`}>
-                  {([["duration", "Dauer"], ["distance", "Distanz"]] as const).map(([k, l]) => (
-                    <button key={k} type="button" role="radio" aria-checked={f.targetKind === k} onClick={() => f.targetKind !== k && set(key, name, { targetKind: k, target: k === "duration" ? "45" : "10" })}
+                <div className="grid shrink-0 grid-flow-col gap-0.5 rounded-lg bg-surface-2 p-0.5 text-xs font-medium" role="radiogroup" aria-label={`Ziel für ${name}`}>
+                  {([["duration", "Dauer"], ["distance", "Distanz"], ...(f.intervals.length ? [["intervals", "Intervalle"] as const] : [])] as const).map(([k, l]) => (
+                    <button key={k} type="button" role="radio" aria-checked={f.targetKind === k} onClick={() => f.targetKind !== k && set(key, name, { targetKind: k, target: k === "duration" ? "45" : k === "distance" ? "10" : "" })}
                       className={`min-h-8 rounded-md px-2 ${f.targetKind === k ? "bg-surface shadow-sm" : "text-soft"}`}>{l}</button>
                   ))}
                 </div>
               </div>
-              <div className={`mt-2 grid items-center gap-1.5 ${f.sport === "run" ? "grid-cols-[1fr_1fr_auto_1fr]" : "grid-cols-1"}`}>
+              {f.targetKind === "intervals"
+                ? <p className="mt-2 text-sm text-soft">{describeTarget({ ...runPlanFromForm(f), paceMin: null, paceMax: null, hrZone: null })}. Einheiten änderst du unter „Pläne“.</p>
+                : <><div className={`mt-2 grid items-center gap-1.5 ${f.sport === "run" ? "grid-cols-[1fr_1fr_auto_1fr]" : "grid-cols-1"}`}>
                 <NumberInput aria-label={`${name}: ${f.targetKind === "duration" ? "Dauer in Minuten" : "Distanz in km"}`} value={f.target}
                   onChange={(v) => set(key, name, { target: v })} decimal={f.targetKind === "distance"} placeholder={f.targetKind === "duration" ? "min" : "km"} className="tnum" />
                 {f.sport === "run" && (
@@ -41,7 +43,7 @@ export function StepRuns({ names, value, onChange, errors }: {
                   </>
                 )}
               </div>
-              <p className="mt-1 text-xs text-soft">{f.targetKind === "duration" ? "Minuten" : "km"}{f.sport === "run" ? " · Pace von–bis" : ""}</p>
+              <p className="mt-1 text-xs text-soft">{f.targetKind === "duration" ? "Minuten" : "km"}{f.sport === "run" ? " · Pace von–bis" : ""}</p></>}
               {message && <p className="mt-1 text-xs text-danger">{message}</p>}
             </Card>
           );

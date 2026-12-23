@@ -182,7 +182,7 @@ export function Segments<T extends string>({ label, value, onChange, options, di
       <div role="radiogroup" aria-labelledby={id} className="grid gap-0.5 rounded-lg bg-surface-2 p-0.5 text-sm font-medium"
         style={{ gridTemplateColumns: `repeat(${cols ?? options.length}, minmax(0, 1fr))` }}>
         {options.map(([k, l]) => (
-          <button key={k} type="button" role="radio" aria-checked={value === k} disabled={disabled && value !== k} onClick={() => onChange(k)}
+          <button key={k} type="button" role="radio" aria-checked={value === k} disabled={disabled && value !== k} onClick={() => k !== value && onChange(k)}
             className={`min-h-10 rounded-md px-1 leading-tight ${value === k ? "bg-surface shadow-sm" : "text-soft"} disabled:opacity-40`}>{l}</button>
         ))}
       </div>

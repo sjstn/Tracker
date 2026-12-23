@@ -7,9 +7,11 @@ import type {
 /** Neue Ausdauer-Felder (v3) mit Standardwerten; alte Läufe sind Sportart "Laufen". */
 export const RUN_FIELD_DEFAULTS = {
   sport: "run", avgHr: null, swimStyle: null, poolLength: null, laps: null, hrZone: null, hrZoneMin: null, hrZoneMax: null,
+  intervals: null, pauseSeconds: null,
 } satisfies Partial<Run>;
 export const RUN_PLAN_FIELD_DEFAULTS = {
   sport: "run", swimStyle: null, hrZone: null, incrementType: null, incrementValue: null, targetCap: null, lastIncreaseOn: null, previousTarget: null,
+  intervals: null, pauseSeconds: null,
 } satisfies Partial<RunPlan>;
 /** Ergänzt fehlende Felder, vorhandene bleiben. */
 export const normalizeRun = <T extends object>(r: T) => ({ ...RUN_FIELD_DEFAULTS, ...r }) as T & typeof RUN_FIELD_DEFAULTS;
@@ -99,6 +101,11 @@ export class AppDB extends Dexie {
     this.version(1).stores(SCHEMA_V1);
     this.version(2).stores({ runPlans: "++id, order", planDays: "date" });
     this.version(3).stores({}).upgrade(async (tx) => {
+      await tx.table("runs").toCollection().modify((r) => { Object.assign(r, normalizeRun(r)); });
+      await tx.table("runPlans").toCollection().modify((p) => { Object.assign(p, normalizeRunPlan(p)); });
+    });
+    // v4: Intervalle, nur fehlende Felder ergänzen
+    this.version(4).stores({}).upgrade(async (tx) => {
       await tx.table("runs").toCollection().modify((r) => { Object.assign(r, normalizeRun(r)); });
       await tx.table("runPlans").toCollection().modify((p) => { Object.assign(p, normalizeRunPlan(p)); });
     });

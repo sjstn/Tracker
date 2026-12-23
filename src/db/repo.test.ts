@@ -99,6 +99,28 @@ describe("Datenbank", () => {
     expect(await d.runPlans.toArray()).toMatchObject([{ sport: "run", hrZone: null, incrementType: null, targetCap: null, lastIncreaseOn: null }]);
   });
 
+  it("Upgrade auf v4 ergänzt die Intervall-Felder, der Rest bleibt", async () => {
+    const name = "mig4-" + Math.random();
+    const old = new Dexie(name);
+    old.version(1).stores(SCHEMA_V1);
+    old.version(2).stores({ runPlans: "++id, order", planDays: "date" });
+    old.version(3).stores({});
+    await old.open();
+    await old.table("runs").add({ date: "2026-12-01", km: 18, seconds: 2700, note: "x", sport: "bike_indoor", avgHr: 128 });
+    await old.table("runPlans").add({ name: "Z2", targetKind: "duration", targetValue: 2700, sport: "bike_indoor", hrZone: 2, order: 0 });
+    old.close();
+    const d = new AppDB(name); await d.open();
+    expect(await d.runs.toArray()).toMatchObject([{ km: 18, sport: "bike_indoor", avgHr: 128, note: "x", intervals: null, pauseSeconds: null }]);
+    expect(await d.runPlans.toArray()).toMatchObject([{ sport: "bike_indoor", hrZone: 2, intervals: null, pauseSeconds: null }]);
+  });
+
+  it("Intervalle überstehen Sichern und Einspielen", async () => {
+    const intervals = [{ km: 0.8, seconds: 200 }, { km: 0.8, seconds: 205 }];
+    await saveRun({ ...RUN_FIELD_DEFAULTS, date: "2026-12-14", km: 1.6, seconds: 405, note: null, intervals, pauseSeconds: 120 }, undefined, db);
+    await importBackup(await exportBackup(db), db);
+    expect((await db.runs.toArray())[0]).toMatchObject({ intervals, pauseSeconds: 120 });
+  });
+
   it("alte Sicherung ohne Sportart wird beim Einspielen ergänzt", async () => {
     const json = JSON.stringify({ app: "tracker", version: 1, data: { runs: [{ date: "2026-12-01", km: 5, seconds: 1800, note: null }], runPlans: [{ name: "Z2", targetKind: "duration", targetValue: 2700, paceMin: null, paceMax: null, order: 0 }] } });
     await importBackup(json, db);

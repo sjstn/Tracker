@@ -11,6 +11,7 @@ import { sportLabel } from "../../lib/sports";
 import { NO_ZONES_HINT } from "../../lib/hrZones";
 import { useMaxHr } from "../useMaxHr";
 import { navigate } from "../../lib/router";
+import { loadRunDraft } from "../../lib/runDraft";
 import { describeTarget } from "../../lib/runTarget";
 import { HORIZON_DAYS, openItems, overdue, postponeFrom, pullForward, refKey, replaceToday, sameRef, skipDay, swapDays } from "../../lib/schedule";
 import { Button, Card, Empty, Section, Sheet, toast } from "../ui";
@@ -99,7 +100,9 @@ function TodayCard({ item, names }: { item: PlanItem; names: PlanNames }) {
       <Card className="p-4">
         <div className="flex items-center gap-2"><Marker kind="runPlan" status="planned" /><span className="font-semibold">{name}</span></div>
         {plan && <RunPlanHint plan={plan} />}
-        <Button variant="plate" className="mt-3 w-full" onClick={() => navigate(`run?item=${item.id}`)}>Ergebnis eintragen</Button>
+        <Button variant="plate" className="mt-3 w-full" onClick={() => navigate(`run?item=${item.id}`)}>
+          {loadRunDraft(item.id, isoDate()) ? "Weiter eintragen" : plan?.targetKind === "intervals" ? "Intervalle starten" : "Ergebnis eintragen"}
+        </Button>
       </Card>
     );
   }
