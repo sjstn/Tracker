@@ -182,7 +182,7 @@ export function RoutineEdit({ id }: { id: number }) {
       {items.length > 1 && <p className="mt-4 text-xs text-soft">Zum Umsortieren eine Übung am Griff ⠿ ziehen.</p>}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={items.map((x) => x.re.id!)} strategy={verticalListSortingStrategy}>
-          <div className={`${items.length > 1 ? "mt-2" : "mt-5"} grid gap-3`}>
+          <div className={`${items.length > 1 ? "mt-2" : "mt-5"} grid grid-cols-1 gap-3`}>
             {items.map(({ re, ex, tpls }, i) => (
               <RoutineExerciseCard key={re.id} re={re} name={ex?.name ?? "Gelöschte Übung"} tpls={tpls} settings={settings}
                 open={open === re.id} onToggle={() => setOpen(open === re.id ? null : re.id!)}
@@ -242,7 +242,7 @@ function RoutineExerciseCard({ re, name, tpls, settings, open, onToggle, onUp, o
       <div className="flex items-center">
         <span ref={setActivatorNodeRef} {...listeners} {...attributes} aria-label={`${name} verschieben`}
           className="no-callout flex h-14 w-10 shrink-0 cursor-grab touch-none items-center justify-center text-lg text-soft">⠿</span>
-        <button type="button" onClick={onToggle} aria-expanded={open} className="flex flex-1 items-center gap-3 py-3 pr-3 text-left">
+        <button type="button" onClick={onToggle} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-3 py-3 pr-3 text-left">
           <span className="flex-1">
             <span className="block font-semibold">{name}</span>
             <span className="text-sm text-soft">
@@ -255,18 +255,18 @@ function RoutineExerciseCard({ re, name, tpls, settings, open, onToggle, onUp, o
       {open && (
         <div className="border-t border-line p-3">
           <h3 className="mb-2 text-sm font-medium text-soft">Sätze</h3>
-          <ol className="grid gap-2">
+          <ol className="grid grid-cols-1 gap-2">
             {tpls.map((t, i) => (
               <li key={t.id} className="flex items-center gap-2">
-                <span className="w-24 text-sm">{t.type === "warmup" ? "Aufwärmen" : `Arbeitssatz ${tpls.slice(0, i + 1).filter((x) => x.type === "working").length}`}</span>
+                <span className="w-19 shrink-0 text-sm">{t.type === "warmup" ? "Aufwärmen" : `Satz ${tpls.slice(0, i + 1).filter((x) => x.type === "working").length}`}</span>
                 {t.type === "warmup" ? (
-                  <div className="flex flex-1 items-center gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
                     <BufferedNumber ariaLabel="Aufwärmgewicht in Prozent" value={t.warmupValue ?? null} placeholder={fmtInput(settings.warmupValue)}
                       onCommit={(v) => db.setTemplates.update(t.id!, { warmupValue: v ?? undefined, warmupScheme: v === null ? undefined : "percent_of_working" })} />
-                    <span className="text-sm text-soft">% vom Arbeitsgewicht</span>
+                    <span className="text-sm text-soft">% vom Gewicht</span>
                   </div>
                 ) : (
-                  <div className="flex flex-1 items-center gap-1.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
                     <BufferedNumber ariaLabel="Wiederholungen von (nur dieser Satz)" value={t.repTargetMin ?? null} placeholder={String(min)} decimal={false}
                       onCommit={(v) => db.setTemplates.update(t.id!, { repTargetMin: v ?? undefined })} />
                     <span className="text-soft">–</span>
@@ -275,7 +275,7 @@ function RoutineExerciseCard({ re, name, tpls, settings, open, onToggle, onUp, o
                     <span className="text-sm text-soft">Wdh.</span>
                   </div>
                 )}
-                <button type="button" aria-label="Satz entfernen" onClick={() => removeSet(i)} className="h-10 w-10 text-lg text-soft">✕</button>
+                <button type="button" aria-label="Satz entfernen" onClick={() => removeSet(i)} className="h-10 w-8 shrink-0 text-lg text-soft">✕</button>
               </li>
             ))}
           </ol>
@@ -325,7 +325,7 @@ export function BufferedNumber({ value, onCommit, placeholder, decimal = true, a
     const n = num(v);
     onCommit(v.trim() === "" || !Number.isFinite(n) ? null : n);
   };
-  return <NumberInput aria-label={ariaLabel} value={v} onChange={setV} onBlur={commit} placeholder={placeholder} decimal={decimal} className="w-16 text-center tnum" />;
+  return <NumberInput aria-label={ariaLabel} value={v} onChange={setV} onBlur={commit} placeholder={placeholder} decimal={decimal} className="w-16 min-w-0 text-center tnum" />;
 }
 
 export function BufferedText({ label, value, onCommit }: { label: string; value: string; onCommit: (v: string) => void }) {

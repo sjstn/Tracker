@@ -7,6 +7,7 @@ import { clock, fmt, isoDate, localDay, monthLabel, niceDate } from "../lib/form
 import { navigate } from "../lib/router";
 import { describeIntervals } from "../lib/intervals";
 import { zoneCheck } from "../lib/hrZones";
+import { setLabels } from "../lib/setLabels";
 import { fmtDistance, sportLabel, swimStyleLabel, tempo } from "../lib/sports";
 
 type Item =
@@ -153,9 +154,9 @@ export function SessionDetail({ id }: { id: number }) {
         <Card key={l.id} className="mt-4 p-4">
           <button type="button" className="font-semibold" onClick={() => ex && navigate(`exercise/${ex.id}`)}>{ex?.name ?? "Gelöschte Übung"}</button>
           <ol className="mt-2 grid gap-1">
-            {sets.map((s) => (
+            {sets.map((s, i) => (
               <li key={s.id} className="flex gap-3 tnum">
-                <span className="w-6 text-center text-sm font-medium text-soft">{s.isWarmup ? "A" : s.slotNumber}</span>
+                <span className="w-6 text-center text-sm font-medium text-soft">{setLabels(sets)[i]}</span>
                 <span className={s.isWarmup ? "text-soft" : ""}>{fmt(s.weight, 2)} kg × {s.reps}</span>
               </li>
             ))}

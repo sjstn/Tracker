@@ -5,7 +5,7 @@ import { BackupCard } from "../components/BackupCard";
 import { PullToRefresh } from "../components/PullToRefresh";
 import { WeekStrip } from "../components/WeekStrip";
 import { WeekSetupCard } from "../components/setup/WeekSetupCard";
-import { TodayPlan } from "../components/plan/TodayPlan";
+import { NextUp, TodayPlan } from "../components/plan/TodayPlan";
 import { Button, Empty, Section } from "../components/ui";
 import { backupReminder } from "../lib/backup";
 import { parseDay } from "../lib/format";
@@ -37,11 +37,10 @@ export function Home() {
   return (
     <div>
       <PullToRefresh />
-      <p className="mt-6 text-sm text-soft">
-        {settings.name && <><span className="font-medium text-ink">Hallo, {settings.name}</span> · </>}
+      {settings.name && <p className="mt-6 -mb-6 text-sm text-soft">Hallo, {settings.name}</p>}
+      <h1 className="mt-6 text-2xl font-semibold tracking-tight">
         {parseDay(today).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}
-      </p>
-      <WeekStrip key={mondayOf(today)} today={today} planActive={planActive} />
+      </h1>
 
       {draft ? (
         <button type="button" onClick={() => navigate("workout")}
@@ -52,9 +51,11 @@ export function Home() {
           </span>
           <span className="font-semibold">Weiter</span>
         </button>
-      ) : planActive ? (
-        <TodayPlan today={today} />
-      ) : (
+      ) : null}
+
+      {planActive ? (
+        <TodayPlan today={today} running={draft ? draft.planItemId ?? null : undefined} />
+      ) : draft ? null : (
         <>
           {!settings.weekCardHidden && <WeekSetupCard />}
           <Section title="Training starten">
@@ -71,6 +72,9 @@ export function Home() {
           </Section>
         </>
       )}
+
+      <WeekStrip key={mondayOf(today)} today={today} planActive={planActive} />
+      {planActive && <NextUp today={today} />}
 
       {backupText && <BackupCard text={backupText} />}
 
