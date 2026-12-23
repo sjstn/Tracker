@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Run, RunPlan } from "../db/types";
-import { compareRuns, describeGuidance, historyRuns, raisedHint, guidance, lastComparable, nextTarget, progressionReset, zoneProgress } from "./endurance";
+import { compareRuns, describeGuidance, historyRuns, sportHistory, raisedHint, guidance, lastComparable, nextTarget, progressionReset, zoneProgress } from "./endurance";
 
 const plan = { id: 1, name: "Z2", order: 0, sport: "run", swimStyle: null, targetKind: "duration", targetValue: 2700, paceMin: null, paceMax: null,
   hrZone: 2, incrementType: "fixed", incrementValue: 300, targetCap: 3600, lastIncreaseOn: null } as RunPlan;
@@ -159,5 +159,23 @@ describe("Intervalle", () => {
     expect(progressionReset(plan, { targetKind: "distance", sport: "run" })).toEqual(forget);
     expect(progressionReset(plan, { targetKind: "duration", sport: "swim" })).toEqual(forget);
     expect(progressionReset(plan, { targetKind: "duration", sport: "run" })).toEqual({});
+  });
+});
+
+describe("sportHistory", () => {
+  const iv = [{ km: 0.8, seconds: 200 }];
+  const ids = (g: Run[][]) => g.map((l) => l.map((r) => r.id));
+  it("alle Einheiten der Sportart, mit und ohne Art, älteste zuerst", () => {
+    const runs = [run({ id: 1, date: "2026-12-16", runPlanId: undefined }), run({ id: 2, date: "2026-12-10", runPlanId: 7 }), run({ id: 3, sport: "bike_indoor" })];
+    expect(ids(sportHistory("run", runs))).toEqual([[2, 1]]);
+  });
+  it("Intervalle und Schwimmstile getrennt, die zuletzt gemachte Form zuerst", () => {
+    const runs = [run({ id: 1, date: "2026-12-01" }), run({ id: 2, date: "2026-12-02", intervals: iv }), run({ id: 3, date: "2026-12-03" }), run({ id: 4, date: "2026-12-04", intervals: iv })];
+    expect(ids(sportHistory("run", runs))).toEqual([[2, 4], [1, 3]]);
+    const swims = (["freestyle", "breaststroke", "freestyle", "breaststroke"] as const).map((swimStyle, i) => run({ id: i + 1, sport: "swim", swimStyle, date: `2026-12-0${i + 1}` }));
+    expect(ids(sportHistory("swim", swims))).toEqual([[2, 4], [1, 3]]);
+  });
+  it("eine Kurve braucht zwei Einheiten mit Tempo", () => {
+    expect(sportHistory("run", [run({ id: 1 }), run({ id: 2, seconds: 0 })])).toEqual([]);
   });
 });

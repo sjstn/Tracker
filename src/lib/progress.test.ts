@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterHistory, historyFilters, splitExercises } from "./progress";
+import { filterHistory, historyFilters, splitExercises, shownSport } from "./progress";
 
 const gym = { kind: "gym" as const }, run = { kind: "run" as const, sport: "run" as const }, swim = { kind: "run" as const, sport: "swim" as const };
 const skipped = { kind: "skipped" as const };
@@ -35,5 +35,15 @@ describe("Übungen aufteilen", () => {
   it("gleicher Tag nach Namen", () => {
     const last = new Map([[1, "2026-12-01"], [2, "2026-12-01"]]);
     expect(splitExercises([ex(1, "B"), ex(2, "A")], last).trained.map((e) => e.id)).toEqual([2, 1]);
+  });
+});
+
+describe("shownSport", () => {
+  const r = (sport: "run" | "swim") => ({ kind: "run", sport }) as const;
+  it("nur wenn genau eine Sportart zu sehen ist; Ausgelassenes zählt nicht", () => {
+    expect(shownSport([r("run"), { kind: "skipped" }, r("run")])).toBe("run");
+    expect(shownSport([r("run"), r("swim")])).toBeNull();
+    expect(shownSport([r("run"), { kind: "gym" }])).toBeNull();
+    expect(shownSport([])).toBeNull();
   });
 });

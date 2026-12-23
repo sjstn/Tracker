@@ -3,9 +3,10 @@ import type { ReactNode } from "react";
 import { db } from "../db/db";
 import type { Sport } from "../db/types";
 import { deleteSession } from "../db/repo";
+import { SportHistory } from "../components/EnduranceHistory";
 import { Button, Card, Empty, Header, toast } from "../components/ui";
 import { clock, fmt, isoDate, localDay, monthLabel, niceDate } from "../lib/format";
-import { filterHistory, historyFilters } from "../lib/progress";
+import { filterHistory, historyFilters, shownSport } from "../lib/progress";
 import { back, navigate } from "../lib/router";
 import { describeIntervals } from "../lib/intervals";
 import { zoneCheck } from "../lib/hrZones";
@@ -108,10 +109,12 @@ export function HistoryList({ limit, runPlanId, empty }: { limit?: number; runPl
 
 export function History({ filter = "" }: { filter?: string }) {
   const all = useLiveQuery(() => loadItems(), []);
-  if (!all) return null;
+  const runs = useLiveQuery(() => db.runs.toArray(), []);
+  if (!all || !runs) return null;
   const filters = historyFilters(all);
   const active = filters.some(([k]) => k === filter) ? filter : "";
   const items = filterHistory(all, active);
+  const sport = shownSport(items);
   const months: [string, Item[]][] = [];
   for (const i of items) {
     const m = monthLabel(i.day);
@@ -129,6 +132,7 @@ export function History({ filter = "" }: { filter?: string }) {
           ))}
         </div>
       )}
+      {sport && <SportHistory key={sport} sport={sport} runs={runs} />}
       {!items.length && <Empty>Hier erscheinen alle Trainings und Läufe, sobald du welche einträgst.</Empty>}
       {months.map(([m, list]) => (
         <section key={m}>

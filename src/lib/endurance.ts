@@ -37,6 +37,20 @@ export function historyRuns(plan: Pick<RunPlan, "sport" | "swimStyle"> & Partial
     .slice(-limit);
 }
 
+/** Kurven einer Sportart, mit und ohne Art: je Form (Intervalle, Schwimmstil) eine, die zuletzt gemachte zuerst. */
+export function sportHistory(sport: Sport, runs: Run[]): Run[][] {
+  const groups = new Map<string, Run[]>();
+  for (const r of runs) {
+    if (r.sport !== sport) continue;
+    const key = `${!!r.intervals}|${r.swimStyle}`;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  return [...groups.values()]
+    .map((g) => historyRuns({ sport, swimStyle: null }, g))
+    .filter((g) => g.length > 1)
+    .sort((a, b) => b[b.length - 1].date.localeCompare(a[a.length - 1].date));
+}
+
 /** Veränderung gegenüber dem letzten Mal: Tempo in der Form der Sportart, Puls in Schlägen. */
 export function compareRuns(sport: Sport, last: Run, km: number, seconds: number, avgHr: number | null): { tempo: string | null; hr: string | null } {
   let tempo: string | null = null;

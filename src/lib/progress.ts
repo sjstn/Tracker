@@ -17,6 +17,13 @@ export function filterHistory<T extends Entry>(items: readonly T[], filter: stri
   return hits.length ? hits : [...items];
 }
 
+/** Die eine Sportart, die gerade zu sehen ist, sonst null. Ausgelassenes zählt nicht. */
+export function shownSport(items: readonly Entry[]): Sport | null {
+  const done = items.filter((i) => i.kind !== "skipped");
+  const first = done[0];
+  return first?.kind === "run" && done.every((i) => keyOf(i) === first.sport) ? first.sport : null;
+}
+
 /** Trainierte Übungen nach letztem Training, alle anderen nach Namen. */
 export function splitExercises<T extends { id?: number; name: string }>(list: readonly T[], lastTrained: ReadonlyMap<number, string>): { trained: T[]; rest: T[] } {
   const last = (e: T) => lastTrained.get(e.id!) ?? "";
