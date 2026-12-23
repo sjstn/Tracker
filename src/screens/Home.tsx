@@ -1,11 +1,13 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getSettings } from "../db/db";
 import { startWorkout } from "../db/repo";
+import { BackupCard } from "../components/BackupCard";
 import { PullToRefresh } from "../components/PullToRefresh";
 import { WeekStrip } from "../components/WeekStrip";
 import { WeekSetupCard } from "../components/setup/WeekSetupCard";
 import { TodayPlan } from "../components/plan/TodayPlan";
 import { Button, Empty, Section } from "../components/ui";
+import { backupReminder } from "../lib/backup";
 import { parseDay } from "../lib/format";
 import { mondayOf } from "../lib/weeks";
 import { navigate } from "../lib/router";
@@ -15,12 +17,15 @@ import { HistoryList } from "./History";
 export function Home() {
   const today = useToday();
   const data = useLiveQuery(async () => {
-    const [routines, draft, settings] = await Promise.all([db.routines.orderBy("order").toArray(), db.drafts.get("current"), getSettings()]);
-    return { routines, draft, settings };
+    const [routines, draft, settings, sessions, runs] = await Promise.all([
+      db.routines.orderBy("order").toArray(), db.drafts.get("current"), getSettings(), db.sessions.count(), db.runs.count(),
+    ]);
+    return { routines, draft, settings, entries: sessions + runs };
   }, []);
 
   if (!data) return null;
-  const { routines, draft, settings } = data;
+  const { routines, draft, settings, entries } = data;
+  const backupText = draft ? null : backupReminder(settings, entries, today);
   const planActive = settings.weekTemplate.some((d) => d.length > 0);
 
   const begin = async (routineId: number | null) => {
@@ -66,6 +71,8 @@ export function Home() {
           </Section>
         </>
       )}
+
+      {backupText && <BackupCard text={backupText} />}
 
       <Section title="Zuletzt" action={<button type="button" className="text-sm font-semibold text-plate-ink" onClick={() => navigate("history")}>Alle</button>}>
         <HistoryList limit={4} empty={<Empty>Noch nichts eingetragen. Nach dem ersten Training füllt sich die Woche.</Empty>} />

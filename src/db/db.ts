@@ -39,6 +39,8 @@ export const DEFAULT_SETTINGS: Settings = {
   setupSeen: false,
   weekCardHidden: false,
   tourSeen: false,
+  lastBackupOn: null,
+  backupSnoozedOn: null,
 };
 
 export const MUSCLE_GROUPS = ["Brust", "Rücken", "Beine", "Schultern", "Arme", "Bauch"] as const;
@@ -109,6 +111,8 @@ export class AppDB extends Dexie {
 
 export const db = new AppDB();
 
+const isDay = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
 export async function getSettings(database: AppDB = db): Promise<Settings> {
   const s = { ...DEFAULT_SETTINGS, ...((await database.settings.get("profile")) ?? {}) };
   // Eigene Arrays, damit niemand versehentlich die Standardwerte verändert
@@ -119,10 +123,12 @@ export async function getSettings(database: AppDB = db): Promise<Settings> {
   if (s.focus !== "gym" && s.focus !== "cardio") s.focus = "hybrid";
   if (typeof s.birthYear !== "number") s.birthYear = null;
   s.name = typeof s.name === "string" && s.name.trim() ? s.name.trim() : null;
-  if (typeof s.birthDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s.birthDate)) s.birthDate = null;
+  if (!isDay(s.birthDate)) s.birthDate = null;
   s.setupSeen = s.setupSeen === true;
   s.weekCardHidden = s.weekCardHidden === true;
   s.tourSeen = s.tourSeen === true;
+  if (!isDay(s.lastBackupOn)) s.lastBackupOn = null;
+  if (!isDay(s.backupSnoozedOn)) s.backupSnoozedOn = null;
   return s;
 }
 
