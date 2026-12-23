@@ -2,7 +2,7 @@ import { arrayMove } from "@dnd-kit/sortable";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useState } from "react";
 import { Marker } from "../components/plan/Marker";
-import { useMaxHr } from "../components/useMaxHr";
+import { useZones } from "../components/useZones";
 import { Button, Card, Empty, Field, Header, Input, PageTabs, Section, Segments, Sheet, toast } from "../components/ui";
 import { db, RUN_PLAN_FIELD_DEFAULTS } from "../db/db";
 import { startWorkout } from "../db/repo";
@@ -25,7 +25,7 @@ export function Trainings() {
     (await db.routineExercises.toArray()).forEach((r) => m.set(r.routineId, (m.get(r.routineId) ?? 0) + 1));
     return m;
   }, []);
-  const maxHr = useMaxHr();
+  const zones = useZones();
   const [adding, setAdding] = useState(false);
   const [sorting, setSorting] = useState<Kind | null>(null);
   if (!routines || !runPlans || !counts) return null;
@@ -89,7 +89,7 @@ export function Trainings() {
         return { id: r.id!, name: r.name, sub: "", detail: n ? `${n} ${n === 1 ? "Übung" : "Übungen"}` : "Noch keine Übungen", action: "Start", disabled: !n, open: () => navigate(`routine/${r.id}`), run: () => start(r.id!) };
       }))}
       {list("runPlan", "Ausdauer", "Noch keine Ausdauer-Art. Leg oben mit „+ Neu“ z. B. „Zone 2“ oder „Longrun“ an.", runPlans.map((p) => (
-        { id: p.id!, name: p.name, sub: sportLabel(p.sport), detail: describeTarget(p, maxHr), action: "Eintragen", open: () => navigate(`runplan/${p.id}`), run: () => log(p.id!) }
+        { id: p.id!, name: p.name, sub: sportLabel(p.sport), detail: describeTarget(p, zones), action: "Eintragen", open: () => navigate(`runplan/${p.id}`), run: () => log(p.id!) }
       )))}
       <NewSheet open={adding} onClose={() => setAdding(false)} orders={{ routine: nextOrder(routines), runPlan: nextOrder(runPlans) }} />
     </div>

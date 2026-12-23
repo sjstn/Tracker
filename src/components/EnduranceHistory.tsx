@@ -1,7 +1,7 @@
 import type { HrZone, Run, RunPlan, Sport } from "../db/types";
 import { historyRuns, sportHistory, zoneProgress } from "../lib/endurance";
 import { fmt } from "../lib/format";
-import { zoneRange } from "../lib/hrZones";
+import { zoneRange, type ZoneBounds } from "../lib/hrZones";
 import { isBike, swimStyleLabel, tempo } from "../lib/sports";
 import { LineChart } from "./LineChart";
 import { Card, Section } from "./ui";
@@ -35,13 +35,13 @@ function TempoChart({ sport, list, zone }: { sport: Sport; list: Run[]; zone?: {
 }
 
 /** Verlauf einer Ausdauer-Art. */
-export function EnduranceHistory({ plan, runs, maxHr }: { plan: RunPlan; runs: Run[]; maxHr: number | null }) {
+export function EnduranceHistory({ plan, runs, zones }: { plan: RunPlan; runs: Run[]; zones: ZoneBounds | null }) {
   const list = historyRuns(plan, runs);
   if (!runs.length) return null;
   if (!list.length) {
     return <Section title="Verlauf"><p className="text-sm text-soft">Noch keine Einheiten mit {plan.sport === "swim" && plan.swimStyle ? "diesem Stil" : "dieser Sportart"}.</p></Section>;
   }
-  const zone = plan.hrZone && maxHr ? zoneRange(maxHr, plan.hrZone as HrZone) : null;
+  const zone = plan.hrZone && zones ? zoneRange(zones, plan.hrZone as HrZone) : null;
   const progress = plan.hrZone ? zoneProgress(list) : null;
   const pace = (v: number) => formatTempo(plan.sport, fromPace(plan.sport, v));
   return (

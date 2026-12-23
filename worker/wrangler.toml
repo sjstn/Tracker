@@ -1,0 +1,20 @@
+# Garmin-Sync für Tracker: reicht nur eigene Aktivitäten aus der Garmin Personal API an die App durch.
+# Kostenlos im Workers-Free-Plan (ohne Zahlungsmittel kann nichts berechnet werden). Kein Speicher, keine Logs.
+name = "tracker-garmin-sync"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+# Keine zusätzlichen Vorschau-Adressen je Version: nur eine öffentliche Adresse
+preview_urls = false
+
+[vars]
+# Nur diese Adresse darf den Worker aus dem Browser aufrufen (Adresse der App, ohne Pfad)
+ALLOWED_ORIGIN = "https://sjstn.github.io"
+
+# Keine Logs: Anfragen und Antworten werden bei Cloudflare nicht aufgezeichnet
+[observability]
+enabled = false
+
+# Geheimnisse NICHT hier eintragen, sondern mit:
+#   npx wrangler secret put GARMIN_API_KEY
+#   npx wrangler secret put SYNC_TOKEN

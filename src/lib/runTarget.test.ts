@@ -1,5 +1,6 @@
 import { RUN_PLAN_FIELD_DEFAULTS } from "../db/db";
 import { describe, expect, it } from "vitest";
+import { boundsFromMax } from "./hrZones";
 import { blankRunPlanForm, checkRun, describeTarget, formFromRunPlan, runPlanFromForm, validateRunPlan, type RunPlanForm } from "./runTarget";
 
 const z2 = { sport: "run" as const, hrZone: null, targetKind: "duration" as const, targetValue: 45 * 60, paceMin: 390, paceMax: 420 };
@@ -37,11 +38,11 @@ describe("describeTarget", () => {
 describe("Ziele je Sportart und Zone", () => {
   const zone2 = { sport: "run", targetKind: "duration", targetValue: 2700, paceMin: null, paceMax: null, hrZone: 2 } as const;
   it("beschreibt Zone mit Schlägen, Schwimmen in Metern, freies Ziel", () => {
-    expect(describeTarget(zone2, 190)).toBe("45 min · Zone 2: 114–133");
+    expect(describeTarget(zone2, boundsFromMax(190))).toBe("45 min · Zone 2: 114–133");
     expect(describeTarget(zone2, null)).toBe("45 min · Zone 2");
-    expect(describeTarget({ ...zone2, sport: "swim", targetKind: "distance", targetValue: 1.5, hrZone: null }, 190)).toBe("1.500 m");
-    expect(describeTarget({ ...zone2, targetKind: "none", hrZone: null }, 190)).toBe("Einfach machen");
-    expect(describeTarget({ ...zone2, targetKind: "none" }, 190)).toBe("Zone 2: 114–133");
+    expect(describeTarget({ ...zone2, sport: "swim", targetKind: "distance", targetValue: 1.5, hrZone: null }, boundsFromMax(190))).toBe("1.500 m");
+    expect(describeTarget({ ...zone2, targetKind: "none", hrZone: null }, boundsFromMax(190))).toBe("Einfach machen");
+    expect(describeTarget({ ...zone2, targetKind: "none" }, boundsFromMax(190))).toBe("Zone 2: 114–133");
     expect(describeTarget({ ...z2, sport: "bike_indoor" })).toBe("45 min");
   });
   it("Toleranz je Sportart, freies Ziel gilt als erreicht, Pace nur beim Laufen", () => {

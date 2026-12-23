@@ -3,8 +3,7 @@ import type { DraftExercise, DraftSet, LoggedSet, RoutineExercise, Run, SetTempl
 import { openItemToday, removeRefEverywhere, setItemStatus } from "./schedule";
 import { isoDate, parseDay } from "../lib/format";
 import { nextTarget } from "../lib/endurance";
-import { effectiveMaxHr, zoneCheck, zoneRange } from "../lib/hrZones";
-import { currentAge } from "../lib/profile";
+import { settingsZones, zoneCheck, zoneRange } from "../lib/hrZones";
 import { progressionDefaults, resolveProgression, suggestWorkingSet, warmupWeight } from "../lib/progression";
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()));
@@ -177,7 +176,7 @@ type RunInput = Omit<Run, "id" | "hrZone" | "hrZoneMin" | "hrZoneMax"> & Partial
  * Speichert eine Ausdauer-Einheit. Neu: Zonen-Grenzen der Art festhalten und die Art ggf. steigern.
  * Bearbeiten: gespeicherte Grenzen bleiben, keine Steigerung, damit nichts doppelt zählt.
  */
-export async function saveRun(input: RunInput, id?: number, database: AppDB = db): Promise<number> {
+export async function saveRun(input: RunInput, id?: number, database: AppDB = db, opts: { progress?: boolean } = {}): Promise<number> {
   return database.transaction("rw", [database.runs, database.runPlans, database.planDays, database.settings], async () => {
     const run = normalizeRun(input);
     let runId = id;
@@ -188,11 +187,11 @@ export async function saveRun(input: RunInput, id?: number, database: AppDB = db
     } else {
       const plan = run.runPlanId ? await database.runPlans.get(run.runPlanId) : undefined;
       const settings = await getSettings(database);
-      const max = effectiveMaxHr(settings.maxHr, currentAge(settings));
-      const range = plan?.hrZone && max ? zoneRange(max.value, plan.hrZone) : null;
+      const zones = settingsZones(settings);
+      const range = plan?.hrZone && zones ? zoneRange(zones, plan.hrZone) : null;
       const saved: Omit<Run, "id"> = { ...run, hrZone: range?.zone ?? null, hrZoneMin: range?.min ?? null, hrZoneMax: range?.max ?? null };
       runId = (await database.runs.add(saved)) as number;
-      if (plan) {
+      if (plan && opts.progress !== false) {
         const zone = range && run.avgHr !== null ? zoneCheck(run.avgHr, range.min, range.max) : null;
         const next = nextTarget(plan, saved, zone);
         if (next) await database.runPlans.update(plan.id!, next);

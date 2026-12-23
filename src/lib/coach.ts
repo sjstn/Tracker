@@ -3,7 +3,7 @@ import type {
 } from "../db/types";
 import { addDays } from "./days";
 import { localDay } from "./format";
-import { zoneRange } from "./hrZones";
+import { zoneRange, type ZoneBounds } from "./hrZones";
 
 /* Coach: feste Regeln über eine Woche (Mo–So). Reine Funktionen, die Datenbank liefert nur den Schnappschuss. */
 
@@ -89,7 +89,8 @@ export function easyPercent(t: WeekTotals): number | null {
 /* ---------- Schnappschuss und Zählen ---------- */
 
 export interface CoachSnapshot {
-  maxHr: number | null;
+  /** Pulszonen (Uhr oder Max-HF), null = unbekannt */
+  zones: ZoneBounds | null;
   exercises: Exercise[];
   routines: Routine[];
   routineExercises: RoutineExercise[];
@@ -105,9 +106,9 @@ export interface CoachSnapshot {
 const isGroup = (g: string): g is Group => (COACH_GROUPS as readonly string[]).includes(g);
 
 /** Locker oder hart: Intervalle hart; Durchschnittspuls unter Zone 3 locker; sonst gemerkte Zone, dann Zone der Art. */
-export function runIntensity(run: Pick<Run, "intervals" | "avgHr" | "hrZone" | "runPlanId">, maxHr: number | null, plans: RunPlan[]): Intensity {
+export function runIntensity(run: Pick<Run, "intervals" | "avgHr" | "hrZone" | "runPlanId">, zones: ZoneBounds | null, plans: RunPlan[]): Intensity {
   if (run.intervals?.length) return "hard";
-  if (run.avgHr && maxHr) return run.avgHr < zoneRange(maxHr, 3).min ? "easy" : "hard";
+  if (run.avgHr && zones) return run.avgHr < zoneRange(zones, 3).min ? "easy" : "hard";
   const zone = run.hrZone ?? plans.find((p) => p.id === run.runPlanId)?.hrZone ?? null;
   return zone ? (zone <= 2 ? "easy" : "hard") : "unknown";
 }
@@ -182,7 +183,16 @@ export function actualWeek(monday: string, snap: CoachSnapshot): { totals: WeekT
   for (const r of snap.runs) {
     if (!inWeek(r.date)) continue;
     activeDays.add(r.date);
-    addEndurance(t, r.sport, r.seconds, runIntensity(r, snap.maxHr, snap.runPlans));
+    const zs = r.zoneSeconds;
+    const zTotal = zs ? zs.reduce((a, b) => a + b, 0) : 0;
+    if (zs && zTotal > 0) {
+      // Pulskurve aus der Uhr: Zeit genau nach Zonen aufteilen
+      const easy = Math.round((r.seconds * (zs[0] + zs[1])) / zTotal);
+      addEndurance(t, r.sport, easy, "easy");
+      addEndurance(t, r.sport, r.seconds - easy, "hard");
+    } else {
+      addEndurance(t, r.sport, r.seconds, runIntensity(r, snap.zones, snap.runPlans));
+    }
   }
   return { totals: t, activeDays };
 }

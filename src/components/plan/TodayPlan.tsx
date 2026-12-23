@@ -9,7 +9,7 @@ import { isoDate, niceDate } from "../../lib/format";
 import { describeGuidance, guidance, lastComparable, raisedHint } from "../../lib/endurance";
 import { sportLabel } from "../../lib/sports";
 import { NO_ZONES_HINT } from "../../lib/hrZones";
-import { useMaxHr } from "../useMaxHr";
+import { useZones } from "../useZones";
 import { navigate } from "../../lib/router";
 import { loadRunDraft } from "../../lib/runDraft";
 import { describeTarget } from "../../lib/runTarget";
@@ -91,7 +91,7 @@ function emptyText(day?: PlanDay) {
 
 /** Sportart, Ziel mit Zone und die Orientierung aus dem letzten Mal mit Puls. */
 function RunPlanHint({ plan }: { plan: RunPlan }) {
-  const maxHr = useMaxHr();
+  const zones = useZones();
   const runs = useLiveQuery(() => db.runs.filter((r) => r.runPlanId === plan.id).toArray(), [plan.id]);
   const lastWithHr = runs ? lastComparable(runs.filter((r) => r.avgHr !== null),
     { date: isoDate(), sport: plan.sport, runPlanId: plan.id!, swimStyle: plan.sport === "swim" ? plan.swimStyle : null }) : null;
@@ -99,8 +99,8 @@ function RunPlanHint({ plan }: { plan: RunPlan }) {
   const raised = runs ? raisedHint(plan, runs) : null;
   return (
     <>
-      <p className="mt-1 text-sm text-soft">{sportLabel(plan.sport)} · {describeTarget(plan, maxHr)}{raised ? ` (${raised})` : ""}</p>
-      {plan.hrZone && maxHr === null && <p className="mt-1 text-sm text-soft">{NO_ZONES_HINT}</p>}
+      <p className="mt-1 text-sm text-soft">{sportLabel(plan.sport)} · {describeTarget(plan, zones)}{raised ? ` (${raised})` : ""}</p>
+      {plan.hrZone && zones === null && <p className="mt-1 text-sm text-soft">{NO_ZONES_HINT}</p>}
       {g && lastWithHr && <p className="mt-1 text-sm text-soft">{describeGuidance(plan.sport, g, lastWithHr)}</p>}
     </>
   );

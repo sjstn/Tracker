@@ -5,7 +5,7 @@ import { deleteRunPlan, refInUse } from "../db/schedule";
 import type { HrZone, RunPlan, Sport } from "../db/types";
 import { Button, Empty, Field, Header, Input, NumberInput, Segments, toast } from "../components/ui";
 import { IntervalList, PauseFields } from "../components/IntervalList";
-import { useMaxHr } from "../components/useMaxHr";
+import { useZones } from "../components/useZones";
 import { NO_ZONES_HINT, zoneRange } from "../lib/hrZones";
 import { planPatch, switchTarget, type KeptTargets } from "../lib/planAutosave";
 import { formFromRunPlan, hasNumericTarget, validateRunPlan, type RunPlanForm } from "../lib/runTarget";
@@ -18,7 +18,7 @@ const ZONE_OPTIONS = [["", "keine"], ...([1, 2, 3, 4, 5] as const).map((z) => [`
 export function RunPlanEdit({ id }: { id: number }) {
   const plan = useLiveQuery(async () => (await db.runPlans.get(id)) ?? null, [id]);
   const entries = useLiveQuery(() => db.runs.filter((r) => r.runPlanId === id).count(), [id]);
-  const maxHr = useMaxHr();
+  const zones = useZones();
   const [f, setF] = useState<RunPlanForm | null>(null);
   const [kept, setKept] = useState<KeptTargets>({});
   const opened = useRef<RunPlan | null>(null);
@@ -72,7 +72,7 @@ export function RunPlanEdit({ id }: { id: number }) {
   };
   const err = (k: keyof RunPlanForm) => errors[k] && <span className="mt-1 block text-xs text-danger">{errors[k]}</span>;
   const unit = f.targetKind === "duration" ? "min" : swim ? "m" : "km";
-  const range = f.hrZone && maxHr ? zoneRange(maxHr, Number(f.hrZone) as HrZone) : null;
+  const range = f.hrZone && zones ? zoneRange(zones, Number(f.hrZone) as HrZone) : null;
 
   return (
     <div>

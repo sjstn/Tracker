@@ -5,12 +5,15 @@ import { importBackup } from "../db/repo";
 import { clearPlanUndo, ensureHorizon } from "../db/schedule";
 import type { CoachTargets, Settings } from "../db/types";
 import { coachTargets, FOCUS_TARGETS } from "../lib/coach";
-import { Button, Card, Empty, Field, Header, Select, toast } from "../components/ui";
+import { useGarmin } from "../components/useGarmin";
+import { checkGarmin, GarminSyncError, listActivities, normalizeWorkerUrl, saveGarmin, setGarminError } from "../lib/garminSync";
+import { addDays } from "../lib/days";
+import { Button, Card, Empty, Field, Header, Input, Select, toast } from "../components/ui";
 import { saveBackupFile } from "../components/saveBackupFile";
 import { ACCENTS, THEMES } from "../lib/appearance";
 import { backupAge } from "../lib/backup";
 import { isoDate } from "../lib/format";
-import { back } from "../lib/router";
+import { back, navigate } from "../lib/router";
 import { clearAllRunDrafts } from "../lib/runDraft";
 import { BufferedNumber } from "./Routines";
 
@@ -21,6 +24,7 @@ export function SettingsPage({ page }: { page?: string }) {
   if (page === "look") return <Page title="Darstellung"><Look settings={settings} /></Page>;
   if (page === "training") return <Page title="Trainingsregeln"><TrainingRules settings={settings} /></Page>;
   if (page === "data") return <Page title="Daten und Sicherung"><Backup /></Page>;
+  if (page === "garmin") return <Page title="Garmin-Sync"><GarminSettings /></Page>;
   if (page === "coach") return <Page title="Coach"><CoachSettings settings={settings} /></Page>;
   return <Page title="Einstellungen"><Empty>Diese Seite gibt es nicht.</Empty></Page>;
 }
@@ -161,6 +165,68 @@ function CoachSettings({ settings }: { settings: Settings }) {
   );
 }
 
+function GarminSettings() {
+  const { config, error } = useGarmin();
+  const today = isoDate();
+  const [url, setUrl] = useState(config?.url ?? "");
+  const [token, setToken] = useState("");
+  const [since, setSince] = useState(config?.since ?? addDays(today, -14));
+  const [busy, setBusy] = useState(false);
+
+  const connect = async () => {
+    const u = normalizeWorkerUrl(url);
+    const t = token.trim() || config?.token || "";
+    if (!u) { toast("Trag die Adresse des Workers ein, z. B. https://tracker-garmin-sync.name.workers.dev"); return; }
+    if (t.length < 32) { toast("Der Sync-Schlüssel ist zu kurz (mindestens 32 Zeichen)."); return; }
+    setBusy(true);
+    try {
+      await listActivities({ url: u, token: t }, today);
+      saveGarmin({ url: u, token: t, since, lastCheck: null, seen: config?.seen ?? [], pending: [] });
+      setGarminError(null);
+      setToken("");
+      const n = await checkGarmin(today);
+      toast(n ? `Verbunden, ${n} neue ${n === 1 ? "Einheit" : "Einheiten"}` : "Verbunden");
+    } catch (e) {
+      toast(e instanceof GarminSyncError ? e.message : "Verbindung fehlgeschlagen.");
+    } finally { setBusy(false); }
+  };
+  const checkNow = async () => {
+    setBusy(true);
+    try { const n = await checkGarmin(today); setGarminError(null); toast(n ? `${n} neue ${n === 1 ? "Einheit" : "Einheiten"}` : "Nichts Neues"); }
+    catch (e) { const m = e instanceof GarminSyncError ? e.message : "Garmin-Sync fehlgeschlagen."; setGarminError(m); toast(m); }
+    finally { setBusy(false); }
+  };
+  const disconnect = () => {
+    if (!confirm("Garmin-Sync auf diesem Gerät trennen? Adresse und Schlüssel werden hier gelöscht.")) return;
+    saveGarmin(null); setGarminError(null); setUrl(""); setToken("");
+  };
+
+  return (
+    <>
+      <p className="mb-3 text-sm text-soft">Holt neue Aktivitäten von Garmin Connect über deinen eigenen Cloudflare Worker. Adresse und Schlüssel bleiben nur auf diesem Gerät und kommen nicht in Sicherungsdateien. Einrichtung: siehe worker/README.md im Projekt.</p>
+      {config && (
+        <Card className="mb-3 p-4 text-sm">
+          <p><b className="font-semibold">Verbunden</b> mit {new URL(config.url).host}</p>
+          <p className="mt-1 text-soft">Zuletzt geprüft: {config.lastCheck ? new Date(config.lastCheck).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "noch nie"}{config.pending.length ? ` · ${config.pending.length} neu` : ""}</p>
+          {error && <p className="mt-1 text-danger">{error}</p>}
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <Button disabled={busy} onClick={checkNow}>Jetzt prüfen</Button>
+            <Button variant="danger" onClick={disconnect}>Trennen</Button>
+          </div>
+        </Card>
+      )}
+      <Card className="grid gap-3 p-4">
+        <Field label="Worker-Adresse"><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://tracker-garmin-sync.….workers.dev" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></Field>
+        <Field label="Sync-Schlüssel" hint={config ? "Leer lassen, um den gespeicherten zu behalten." : "Den Schlüssel, den du beim Einrichten des Workers als SYNC_TOKEN gesetzt hast."}>
+          <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+        </Field>
+        <Field label="Aktivitäten ab" hint="Ältere holst du bei Bedarf per Datei-Import."><Input type="date" max={today} value={since} onChange={(e) => setSince(e.target.value)} /></Field>
+        <Button variant="plate" disabled={busy} onClick={connect}>{config ? "Speichern und testen" : "Verbinden"}</Button>
+      </Card>
+    </>
+  );
+}
+
 function Backup() {
   const [persisted, setPersisted] = useState<boolean | null>(null);
   useEffect(() => { navigator.storage?.persisted?.().then(setPersisted).catch(() => setPersisted(null)); }, []);
@@ -193,6 +259,7 @@ function Backup() {
           <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
         </label>
       </div>
+      <Button className="mt-3 w-full" onClick={() => navigate("import")}>Garmin-Dateien importieren</Button>
       {persisted === false && (
         <Field label="Speicher" className="mt-4" hint="Fügst du die App zum Home-Bildschirm hinzu, behält iOS die Daten dauerhaft.">
           <Button className="w-full" onClick={onPersist}>Daten dauerhaft speichern</Button>
