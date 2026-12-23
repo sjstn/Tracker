@@ -70,8 +70,8 @@ export async function completeSetup(draft: SetupDraft, today = isoDate(), databa
       let form = draft.runTargets[nameKey(name)] ?? defaultRunForm(name, existing);
       if (Object.keys(validateRunPlan({ ...form, name })).length) form = defaultRunForm(name, existing);
       const plan = runPlanFromForm({ ...form, name });
-      const { targetKind, targetValue, paceMin, paceMax } = plan;
-      if (existing) await database.runPlans.update(existing.id!, { targetKind, targetValue, paceMin, paceMax });
+      const { targetKind, targetValue, paceMin, paceMax, intervals, pauseSeconds } = plan;
+      if (existing) await database.runPlans.update(existing.id!, { targetKind, targetValue, paceMin, paceMax, intervals, pauseSeconds });
       else await database.runPlans.add({ ...RUN_PLAN_FIELD_DEFAULTS, ...plan, order: runPlans.length + missing.runPlans.indexOf(name) });
     }
 

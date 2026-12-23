@@ -139,4 +139,13 @@ describe("Assistent speichern", () => {
     await completeSetup(await draftFor(db), isoDate(), db);
     expect(await getSettings(db)).toMatchObject({ focus: "hybrid", maxHr: 190 });
   });
+
+  it("Assistent lässt geplante Intervalle einer bestehenden Art stehen", async () => {
+    const db = await freshDb();
+    const intervals = [{ km: 0.8, seconds: null }, { km: 0.8, seconds: null }];
+    await db.runPlans.add({ ...RUN_PLAN_FIELD_DEFAULTS, name: "Intervall", order: 0, targetKind: "intervals", targetValue: 0, paceMin: null, paceMax: null, intervals, pauseSeconds: 90 });
+    const { draft } = await loadSetupDraft(db);
+    await completeSetup({ ...draft, week: [[{ kind: "runPlan", name: "Intervall" }], [], [], [], [], [], []] }, isoDate(), db);
+    expect((await db.runPlans.toArray())[0]).toMatchObject({ targetKind: "intervals", intervals, pauseSeconds: 90 });
+  });
 });

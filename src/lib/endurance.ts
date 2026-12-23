@@ -9,26 +9,31 @@ import { mondayOf } from "./weeks";
 const MINUS = "−";
 const signed = (n: number, text: string) => `${n > 0 ? "+" : MINUS}${text}`;
 
-/** Jüngste frühere Einheit derselben Art und Sportart (beim Schwimmen auch desselben Stils). */
+/** Jüngste frühere Einheit derselben Art und Sportart (beim Schwimmen auch desselben Stils). Intervalle nur mit Intervallen. */
 export function lastComparable(
   runs: Run[],
-  cur: { id?: number; date: string; sport: Sport; runPlanId: number | null; swimStyle: SwimStyle | null },
+  cur: { id?: number; date: string; sport: Sport; runPlanId: number | null; swimStyle: SwimStyle | null; intervals?: boolean },
 ): Run | null {
   const candidates = runs.filter((r) =>
     r.id !== cur.id && r.date <= cur.date && r.sport === cur.sport
     && (r.runPlanId ?? null) === cur.runPlanId
+    && !!r.intervals === !!cur.intervals
     && (cur.sport !== "swim" || r.swimStyle === cur.swimStyle));
   candidates.sort((a, b) => b.date.localeCompare(a.date) || (b.id ?? 0) - (a.id ?? 0));
   return candidates[0] ?? null;
 }
 
-/** Einheiten für die Verlaufskurve, älteste zuerst. Beim Schwimmen nur ein Stil, sonst sind die Zeiten nicht vergleichbar. */
+/** Einheiten für die Verlaufskurve, älteste zuerst. Nur die Form der jüngsten Einheit (Intervalle oder am Stück)
+ * und beim Schwimmen nur ein Stil, sonst sind die Zeiten nicht vergleichbar. */
 export function historyRuns(plan: Pick<RunPlan, "sport" | "swimStyle">, runs: Run[], limit = 60): Run[] {
   const list = runs
     .filter((r) => r.sport === plan.sport && r.km > 0 && r.seconds > 0)
     .sort((a, b) => a.date.localeCompare(b.date) || (a.id ?? 0) - (b.id ?? 0));
-  const style = plan.swimStyle ?? list[list.length - 1]?.swimStyle ?? null;
-  return (plan.sport === "swim" ? list.filter((r) => r.swimStyle === style) : list).slice(-limit);
+  const byStyle = plan.sport === "swim" && plan.swimStyle ? list.filter((r) => r.swimStyle === plan.swimStyle) : list;
+  const latest = byStyle[byStyle.length - 1];
+  return byStyle
+    .filter((r) => !!r.intervals === !!latest?.intervals && (plan.sport !== "swim" || r.swimStyle === latest?.swimStyle))
+    .slice(-limit);
 }
 
 /** Veränderung gegenüber dem letzten Mal: Tempo in der Form der Sportart, Puls in Schlägen. */
@@ -61,7 +66,7 @@ export function nextTarget(
   run: Pick<Run, "km" | "seconds" | "date">,
   zone: "in" | "high" | "low" | null,
 ): { targetValue: number; lastIncreaseOn: string; previousTarget: number } | null {
-  if (!plan.incrementType || !plan.incrementValue || plan.targetCap === null || plan.targetKind === "none") return null;
+  if (!plan.incrementType || !plan.incrementValue || plan.targetCap === null || plan.targetKind === "none" || plan.targetKind === "intervals") return null;
   if (zone === "high" || !checkRun(plan, run.km, run.seconds).reached) return null;
   // Nur eine Steigerung pro Kalenderwoche; nachgetragene Einheiten aus früheren Wochen steigern nicht nachträglich
   if (plan.lastIncreaseOn && mondayOf(run.date) <= mondayOf(plan.lastIncreaseOn)) return null;
@@ -87,7 +92,7 @@ export type Guidance = { kind: "more" | "same" | "less"; km: number; durationSec
 
 /** Orientierung bei Arten mit Zone aus der letzten Einheit mit Puls. Die Zone geht vor, das hier ist nur ein Hinweis. */
 export function guidance(plan: RunPlan, last: Run | null): Guidance | null {
-  if (!plan.hrZone || !last || last.avgHr === null || last.hrZoneMax === null || !(last.km > 0) || !(last.seconds > 0)) return null;
+  if (plan.targetKind === "intervals" || !plan.hrZone || !last || last.avgHr === null || last.hrZoneMax === null || !(last.km > 0) || !(last.seconds > 0)) return null;
   const room = last.hrZoneMax - last.avgHr;
   const kind = room >= HEADROOM ? "more" : room >= 0 ? "same" : "less";
   const f = kind === "more" ? 1 + STEP : kind === "less" ? 1 - STEP : 1;

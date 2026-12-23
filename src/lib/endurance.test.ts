@@ -128,3 +128,22 @@ describe("historyRuns", () => {
     expect([h.length, h[0].id]).toEqual([60, 11]);
   });
 });
+
+describe("Intervalle", () => {
+  const iv = [{ km: 0.8, seconds: 200 }];
+  it("letztes Mal: Intervalle nur mit Intervallen vergleichen", () => {
+    const runs = [run({ id: 1, date: "2026-12-10", intervals: iv }), run({ id: 2, date: "2026-12-12", intervals: null })];
+    const cur = { date: "2026-12-18", sport: "run" as const, runPlanId: 1, swimStyle: null };
+    expect(lastComparable(runs, { ...cur, intervals: true })?.id).toBe(1);
+    expect(lastComparable(runs, cur)?.id).toBe(2);
+  });
+  it("Verlauf zeigt die Form der jüngsten Einheit", () => {
+    const runs = [run({ id: 1, date: "2026-12-10" }), run({ id: 2, date: "2026-12-12", intervals: iv }), run({ id: 3, date: "2026-12-14", intervals: iv })];
+    expect(historyRuns({ sport: "run", swimStyle: null }, runs).map((r) => r.id)).toEqual([2, 3]);
+  });
+  it("keine Steigerung und keine Orientierung", () => {
+    const p = { ...plan, targetKind: "intervals", targetValue: 0, intervals: [{ km: 0.8, seconds: null }] } as RunPlan;
+    expect(nextTarget(p, { km: 5, seconds: 1500, date: "2026-12-14" }, "in")).toBeNull();
+    expect(guidance(p, run({}))).toBeNull();
+  });
+});

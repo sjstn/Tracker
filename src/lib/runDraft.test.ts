@@ -1,0 +1,38 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { clearRunDraft, loadRunDraft, saveRunDraft, type RunDraft } from "./runDraft";
+
+const mem = () => {
+  const m = new Map<string, string>();
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } };
+};
+const draft: RunDraft = { date: "2026-12-23", sport: "run", planId: 1, swimStyle: null, rows: [{ dist: "800", min: "3", sec: "20" }], pause: { min: "2", sec: "" }, hr: "", note: "" };
+let store: ReturnType<typeof mem>;
+beforeEach(() => { store = mem(); });
+
+describe("Zwischenstand", () => {
+  it("je Termin getrennt", () => {
+    saveRunDraft("a", draft, "2026-12-23", store);
+    expect(loadRunDraft("a", "2026-12-23", store)).toEqual(draft);
+    expect(loadRunDraft("b", "2026-12-23", store)).toBeNull();
+    clearRunDraft("a", store);
+    expect(loadRunDraft("a", "2026-12-23", store)).toBeNull();
+  });
+  it("ohne Termin nur am selben Tag, mit Termin auch später", () => {
+    saveRunDraft(undefined, draft, "2026-12-23", store);
+    saveRunDraft("a", draft, "2026-12-23", store);
+    expect(loadRunDraft(undefined, "2026-12-23", store)).toEqual(draft);
+    expect(loadRunDraft(undefined, "2026-12-24", store)).toBeNull();
+    expect(loadRunDraft("a", "2026-12-24", store)).toEqual(draft);
+  });
+  it("nach zwei Wochen aufgeräumt", () => {
+    saveRunDraft("a", draft, "2026-12-01", store);
+    expect(loadRunDraft("a", "2026-12-23", store)).toBeNull();
+  });
+  it("kaputter oder fehlender Speicher stört nicht", () => {
+    store.setItem("run-drafts", "{kaputt");
+    expect(loadRunDraft("a", "2026-12-23", store)).toBeNull();
+    saveRunDraft("a", draft, "2026-12-23", store);
+    expect(loadRunDraft("a", "2026-12-23", store)).toEqual(draft);
+    expect(loadRunDraft("a", "2026-12-23", null)).toBeNull();
+  });
+});

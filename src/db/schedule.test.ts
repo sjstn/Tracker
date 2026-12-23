@@ -20,7 +20,7 @@ describe("Datenbank Version 2", () => {
 
     const db = new AppDB(name);
     await db.open();
-    expect(db.verno).toBe(3);
+    expect(db.verno).toBe(4);
     expect(await db.runs.count()).toBe(1);
     expect((await db.runs.toArray())[0].sport).toBe("run");
     expect(await db.planDays.count()).toBe(0);

@@ -11,6 +11,7 @@ import { backupAge } from "../lib/backup";
 import { ageFromBirthDate, birthYearFromAge, currentAge } from "../lib/profile";
 import { effectiveMaxHr, NO_ZONES_HINT, zoneRanges } from "../lib/hrZones";
 import { navigate } from "../lib/router";
+import { clearAllRunDrafts } from "../lib/runDraft";
 import { ACCENTS, THEMES } from "../lib/appearance";
 import { fmt, isoDate, niceDate, num } from "../lib/format";
 import { BufferedNumber, BufferedText } from "./Routines";
@@ -202,6 +203,7 @@ function Backup({ persisted, onPersist }: { persisted: boolean | null; onPersist
   };
   const wipe = async () => {
     if (!confirm("Wirklich alle Trainings, Pläne, Läufe und Einstellungen löschen? Das lässt sich nicht rückgängig machen.")) return;
+    clearAllRunDrafts();
     await db.delete();
     location.reload();
   };

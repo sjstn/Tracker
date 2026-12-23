@@ -5,9 +5,11 @@ import { deleteRunPlan, refInUse } from "../db/schedule";
 import type { HrZone, Sport } from "../db/types";
 import { Button, Empty, Field, Header, Input, NumberInput, Segments, toast } from "../components/ui";
 import { EnduranceHistory } from "../components/EnduranceHistory";
+import { IntervalList, PauseFields } from "../components/IntervalList";
 import { useMaxHr } from "../components/useMaxHr";
 import { NO_ZONES_HINT, zoneRange } from "../lib/hrZones";
-import { formFromRunPlan, runPlanFromForm, validateRunPlan, type RunPlanForm } from "../lib/runTarget";
+import { blankRow } from "../lib/intervals";
+import { formFromRunPlan, hasNumericTarget, runPlanFromForm, validateRunPlan, type RunPlanForm } from "../lib/runTarget";
 import { back, navigate } from "../lib/router";
 import { SPORTS, SWIM_STYLES } from "../lib/sports";
 
@@ -60,6 +62,7 @@ export function RunPlanEdit({ id }: { id: number }) {
             sport, swimStyle: "",
             // Distanzen passen nicht über Sportarten hinweg (km ↔ m), Pace gibt es nur beim Laufen
             ...(f.targetKind === "distance" ? { target: "", increment: "", cap: "" } : {}),
+            intervals: f.intervals.map((r) => ({ ...r, dist: "" })),
             ...(sport !== "run" ? { paceFrom: "", paceTo: "" } : {}),
           })} />
 
@@ -69,10 +72,22 @@ export function RunPlanEdit({ id }: { id: number }) {
             onChange={(swimStyle) => set({ swimStyle })} />
         )}
 
-        <Segments label="Ziel" value={f.targetKind} options={[["duration", "Dauer"], ["distance", "Distanz"], ["none", "keins"]]}
-          onChange={(targetKind) => targetKind !== f.targetKind && set({ targetKind, target: "", increment: "", cap: "", incrementType: targetKind === "none" ? "" : f.incrementType })} />
+        <Segments label="Ziel" value={f.targetKind} options={[["duration", "Dauer"], ["distance", "Distanz"], ["intervals", "Intervalle"], ["none", "keins"]]}
+          onChange={(targetKind) => targetKind !== f.targetKind && set({ targetKind, target: "", increment: "", cap: "", incrementType: hasNumericTarget(targetKind) ? f.incrementType : "",
+            ...(targetKind === "intervals" && !f.intervals.length ? { intervals: [blankRow()] } : {}) })} />
 
-        {f.targetKind !== "none" && (
+        {f.targetKind === "intervals" && (
+          <>
+            <Segments label="Einheiten nach" value={f.intervalBy} options={[["distance", "Distanz"], ["duration", "Zeit"]]} onChange={(intervalBy) => set({ intervalBy })} />
+            <div>
+              <IntervalList sport={f.sport} rows={f.intervals} only={f.intervalBy} addBy={f.intervalBy} onChange={(intervals) => set({ intervals })} />
+              {err("intervals")}
+            </div>
+            <PauseFields value={f.pause} onChange={(pause) => set({ pause })} />
+          </>
+        )}
+
+        {hasNumericTarget(f.targetKind) && (
           <Field label={f.targetKind === "duration" ? "Dauer in Minuten" : swim ? "Distanz in Metern" : "Distanz in km"}>
             <NumberInput value={f.target} onChange={(v) => set({ target: v })} decimal={f.targetKind === "distance" && !swim}
               placeholder={f.targetKind === "duration" ? "45" : swim ? "1500" : "10"} className="tnum" />
@@ -102,7 +117,7 @@ export function RunPlanEdit({ id }: { id: number }) {
           </div>
         )}
 
-        {f.targetKind !== "none" && (
+        {hasNumericTarget(f.targetKind) && (
           <div className="grid gap-3">
             <Segments label="Steigerung" value={f.incrementType} options={[["", "keine"], ["fixed", `+ ${unit}`], ["percent", "+ %"]]}
               onChange={(incrementType) => set({ incrementType })} />

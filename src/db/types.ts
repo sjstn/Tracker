@@ -33,13 +33,18 @@ export type SwimStyle = "freestyle" | "breaststroke" | "backstroke" | "butterfly
 export type HrZone = 1 | 2 | 3 | 4 | 5;
 
 /** Ausdauer-Art mit Ziel. Dauer in Sekunden, Distanz in km, Pace in Sekunden pro km. */
+/** Gelaufene Einheit eines Intervalltrainings */
+export interface Interval { km: number; seconds: number }
+/** Geplante Einheit: entweder Distanz oder Zeit */
+export interface PlannedInterval { km: number | null; seconds: number | null }
+
 export interface RunPlan {
   id?: number;
   name: string;
   sport: Sport;
   /** null = Stil wird beim Eintragen gewählt */
   swimStyle: SwimStyle | null;
-  targetKind: "duration" | "distance" | "none";
+  targetKind: "duration" | "distance" | "none" | "intervals";
   targetValue: number;
   paceMin: number | null; // schnelleres Ende, nur Laufen
   paceMax: number | null; // langsameres Ende, nur Laufen
@@ -53,6 +58,9 @@ export interface RunPlan {
   lastIncreaseOn: string | null;
   /** Ziel vor der letzten Steigerung, für den Hinweis „letztes Mal 45 min geschafft“ */
   previousTarget?: number | null;
+  /** Nur bei targetKind "intervals"; Pause zwischen den Einheiten in Sekunden */
+  intervals?: PlannedInterval[] | null;
+  pauseSeconds?: number | null;
   order: number;
 }
 
@@ -187,6 +195,9 @@ export interface Run {
   hrZone: HrZone | null;
   hrZoneMin: number | null;
   hrZoneMax: number | null;
+  /** Einheiten eines Intervalltrainings; km und seconds sind dann deren Summe ohne Pausen */
+  intervals?: Interval[] | null;
+  pauseSeconds?: number | null;
 }
 
 /* ---------- Laufendes Training (Entwurf, übersteht App-Neustarts) ---------- */

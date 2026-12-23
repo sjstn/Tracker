@@ -1,5 +1,5 @@
 import { defaultRunForm, nameKey } from "../../lib/presets";
-import type { RunPlanErrors, RunPlanForm } from "../../lib/runTarget";
+import { describeTarget, runPlanFromForm, type RunPlanErrors, type RunPlanForm } from "../../lib/runTarget";
 import { Card, Input, NumberInput } from "../ui";
 import { Marker } from "../plan/Marker";
 import { sportLabel } from "../../lib/sports";
@@ -30,7 +30,9 @@ export function StepRuns({ names, value, onChange, errors }: {
                   ))}
                 </div>
               </div>
-              <div className={`mt-2 grid items-center gap-1.5 ${f.sport === "run" ? "grid-cols-[1fr_1fr_auto_1fr]" : "grid-cols-1"}`}>
+              {f.targetKind === "intervals"
+                ? <p className="mt-2 text-sm text-soft">{describeTarget({ ...runPlanFromForm(f), paceMin: null, paceMax: null, hrZone: null })}. Einheiten änderst du unter „Pläne“.</p>
+                : <><div className={`mt-2 grid items-center gap-1.5 ${f.sport === "run" ? "grid-cols-[1fr_1fr_auto_1fr]" : "grid-cols-1"}`}>
                 <NumberInput aria-label={`${name}: ${f.targetKind === "duration" ? "Dauer in Minuten" : "Distanz in km"}`} value={f.target}
                   onChange={(v) => set(key, name, { target: v })} decimal={f.targetKind === "distance"} placeholder={f.targetKind === "duration" ? "min" : "km"} className="tnum" />
                 {f.sport === "run" && (
@@ -41,7 +43,7 @@ export function StepRuns({ names, value, onChange, errors }: {
                   </>
                 )}
               </div>
-              <p className="mt-1 text-xs text-soft">{f.targetKind === "duration" ? "Minuten" : "km"}{f.sport === "run" ? " · Pace von–bis" : ""}</p>
+              <p className="mt-1 text-xs text-soft">{f.targetKind === "duration" ? "Minuten" : "km"}{f.sport === "run" ? " · Pace von–bis" : ""}</p></>}
               {message && <p className="mt-1 text-xs text-danger">{message}</p>}
             </Card>
           );
