@@ -84,9 +84,14 @@ function PersonalBests({ runs }: { runs: Run[] }) {
           {bests.map((b) => (
             <li key={b.km}>
               <button type="button" onClick={() => b.runId && navigate(`run/${b.runId}`)} className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left">
-                <span className="w-28 shrink-0 text-sm font-medium">{b.label}</span>
-                <span className="flex-1 text-sm tnum"><b className="font-semibold">{clock(b.seconds)}</b><span className="text-soft"> · {fmtPace(b.seconds / b.km)} /km</span></span>
-                <span className="text-xs text-soft">{niceDate(b.date)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium">{b.label}</span>
+                  <span className="block text-xs text-soft">{niceDate(b.date)}</span>
+                </span>
+                <span className="text-right tnum">
+                  <b className="block text-sm font-semibold">{clock(b.seconds)}</b>
+                  <span className="block text-xs text-soft">{fmtPace(b.seconds / b.km)} /km</span>
+                </span>
               </button>
             </li>
           ))}

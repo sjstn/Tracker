@@ -127,15 +127,17 @@ function LoadRow({ input }: { input: WeekInput }) {
   const plan = input.mode === "plan";
   const value = plan ? input.planned.load : input.actual.load;
   const weeks = input.history.filter((h) => h.enduranceSec > 0);
-  const avg = weeks.length >= 2 ? Math.round(input.history.reduce((t, h) => t + h.load, 0) / input.history.length) : null;
-  const change = avg ? Math.round(((value - avg) / avg) * 100) : null;
+  const raw = weeks.length >= 2 ? input.history.reduce((t, h) => t + h.load, 0) / input.history.length : null;
+  const avg = raw !== null ? Math.round(raw) : null;
+  // Wie im Hinweis: gegen den ungerundeten Schnitt
+  const change = raw ? Math.round(((value - raw) / raw) * 100) : null;
   return (
     <div className="py-2">
       <div className="flex items-baseline gap-2 text-sm">
         <span className="flex-1 font-medium">Belastung</span>
         <span className="tnum">
           <b className="font-semibold">{value}</b>
-          {avg !== null && <span className="text-soft"> / Ø {avg}{change !== null && change !== 0 ? ` (${change > 0 ? "+" : "−"}${Math.abs(change)} %)` : ""}</span>}
+          {avg !== null && <span className="text-soft"> / Ø {avg}{change !== null && change > 0 ? ` (+${change} %)` : ""}</span>}
         </span>
       </div>
       <p className="mt-1 text-xs text-soft">
