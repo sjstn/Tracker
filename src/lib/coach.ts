@@ -34,6 +34,8 @@ export const EASY_MIN_SECONDS = 90 * 60;
 const RAMP_FACTOR = 1.3;
 const RAMP_MIN_WEEKS = 2;
 const RAMP_MIN_ENDURANCE_SEC = 60 * 60;
+/** Etwa eine Stunde Zone 2 pro Woche, darunter sind 30 % mehr kein Risiko */
+const RAMP_MIN_LOAD = 120;
 const RAMP_MIN_SETS = 6;
 const PULL_RATIO = 0.7;
 const PULL_MIN_PUSH = 8;
@@ -52,11 +54,13 @@ export interface WeekTotals {
   sets: Record<Group, number>;
   /** Geplante Ausdauer ohne bekannte Dauer */
   noDuration: number;
+  /** Belastung der Ausdauer: Minuten × Pulszone (1–5), siehe enduranceLoad */
+  load: number;
 }
 
 export const emptyTotals = (): WeekTotals => ({
   enduranceSec: 0, bySport: {}, easySec: 0, hardSec: 0, unknownSec: 0, strength: 0,
-  sets: Object.fromEntries(COACH_GROUPS.map((g) => [g, 0])) as Record<Group, number>, noDuration: 0,
+  sets: Object.fromEntries(COACH_GROUPS.map((g) => [g, 0])) as Record<Group, number>, noDuration: 0, load: 0,
 });
 
 export function addTotals(a: WeekTotals, b: WeekTotals): WeekTotals {
@@ -67,6 +71,7 @@ export function addTotals(a: WeekTotals, b: WeekTotals): WeekTotals {
   out.unknownSec = a.unknownSec + b.unknownSec;
   out.strength = a.strength + b.strength;
   out.noDuration = a.noDuration + b.noDuration;
+  out.load = a.load + b.load;
   for (const g of COACH_GROUPS) out.sets[g] = a.sets[g] + b.sets[g];
   for (const src of [a.bySport, b.bySport]) for (const [s, v] of Object.entries(src) as [Sport, number][]) out.bySport[s] = (out.bySport[s] ?? 0) + v;
   return out;
@@ -113,6 +118,35 @@ export function runIntensity(run: Pick<Run, "intervals" | "avgHr" | "hrZone" | "
   return zone ? (zone <= 2 ? "easy" : "hard") : "unknown";
 }
 
+/* ---------- Belastung ---------- */
+
+/** Ohne Puls und Zone: wie lockeres bis mittleres Training. Intervalle: wie Zone 4. */
+const LOAD_UNKNOWN = 2;
+const LOAD_INTERVALS = 4;
+
+/**
+ * Belastung einer Einheit: Minuten × Zone (Zone 1 zählt 1, Zone 5 zählt 5), nach Edwards.
+ * Mit Zonen-Sekunden aus der Uhr genau je Zone, sonst über den Durchschnittspuls, die gemerkte Zone oder die Zone der Art.
+ */
+export function enduranceLoad(run: Pick<Run, "seconds" | "zoneSeconds" | "avgHr" | "hrZone" | "intervals" | "runPlanId">, zones: ZoneBounds | null, plans: RunPlan[]): number {
+  const zs = run.zoneSeconds;
+  const total = zs ? zs.reduce((a, b) => a + b, 0) : 0;
+  if (zs && total > 0) return Math.round(zs.reduce((t, sec, i) => t + (sec / 60) * (i + 1), 0) * (run.seconds / total));
+  const min = run.seconds / 60;
+  if (run.intervals?.length) return Math.round(min * LOAD_INTERVALS);
+  if (run.avgHr && zones) {
+    let z = 1;
+    for (const k of [5, 4, 3, 2]) if (run.avgHr >= zones[k - 1]) { z = k; break; }
+    return Math.round(min * z);
+  }
+  const zone = run.hrZone ?? plans.find((p) => p.id === run.runPlanId)?.hrZone ?? null;
+  return Math.round(min * (zone ?? LOAD_UNKNOWN));
+}
+
+/** Erwartete Belastung einer geplanten Art. */
+const planLoad = (plan: RunPlan, sec: number) =>
+  Math.round((sec / 60) * (plan.targetKind === "intervals" ? LOAD_INTERVALS : plan.hrZone ?? LOAD_UNKNOWN));
+
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
   const m = Math.floor(s.length / 2);
@@ -149,7 +183,7 @@ export function refTotals(ref: TrainingRef, snap: CoachSnapshot): WeekTotals {
   if (!plan) return t;
   const sec = planSeconds(plan, snap.runs);
   if (sec === null) t.noDuration = 1;
-  else addEndurance(t, plan.sport, sec, planIntensity(plan));
+  else { addEndurance(t, plan.sport, sec, planIntensity(plan)); t.load += planLoad(plan, sec); }
   return t;
 }
 
@@ -183,6 +217,7 @@ export function actualWeek(monday: string, snap: CoachSnapshot): { totals: WeekT
   for (const r of snap.runs) {
     if (!inWeek(r.date)) continue;
     activeDays.add(r.date);
+    t.load += enduranceLoad(r, snap.zones, snap.runPlans);
     const zs = r.zoneSeconds;
     const zTotal = zs ? zs.reduce((a, b) => a + b, 0) : 0;
     if (zs && zTotal > 0) {
@@ -353,8 +388,17 @@ export function coachHints(input: WeekInput, t: CoachTargets): Hint[] {
     const withEntries = input.history.filter((h) => h.enduranceSec > 0 || h.strength > 0).length;
     const avg = (f: (h: WeekTotals) => number) => input.history.reduce((s, h) => s + f(h), 0) / input.history.length;
     if (withEntries >= RAMP_MIN_WEEKS) {
+      // Belastung geht vor den Minuten: Sie sieht auch, wenn die Minuten gleich bleiben, aber härter trainiert wird
+      const l = avg((h) => h.load);
+      const loadRamp = l >= RAMP_MIN_LOAD && actual.load > l * RAMP_FACTOR;
+      if (loadRamp) {
+        add({
+          key: "ramp-load", tone: "over", weight: 95 + above(actual.load, l) / 10, planValue: null, title: "Belastung schnell gesteigert",
+          text: `Belastung ${actual.load}, im Schnitt der letzten 4 Wochen ${Math.round(l)} (+${pct(actual.load, l)} %). Mehr als 30 % auf einmal erhöht das Verletzungsrisiko. Mach die nächsten Einheiten locker in Zone 2.`,
+        });
+      }
       const e = avg((h) => h.enduranceSec);
-      if (e >= RAMP_MIN_ENDURANCE_SEC && actual.enduranceSec > e * RAMP_FACTOR) {
+      if (!loadRamp && e >= RAMP_MIN_ENDURANCE_SEC && actual.enduranceSec > e * RAMP_FACTOR) {
         add({
           key: "ramp-endurance", tone: "over", weight: 90 + above(actual.enduranceSec, e) / 10, planValue: null, title: "Ausdauer schnell gesteigert",
           text: `${min(actual.enduranceSec)} min Ausdauer, im Schnitt der letzten 4 Wochen waren es ${min(e)} min (+${pct(actual.enduranceSec, e)} %). Mehr als 30 % auf einmal erhöht das Verletzungsrisiko.`,

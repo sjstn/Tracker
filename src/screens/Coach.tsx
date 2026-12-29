@@ -1,7 +1,7 @@
 import { useCoach } from "../db/coach";
 import { Bar, HintList, summaryLine } from "../components/coach/CoachParts";
 import { Card, Empty, Header, Section } from "../components/ui";
-import { COACH_GROUPS, easyPercent, setRange } from "../lib/coach";
+import { COACH_GROUPS, easyPercent, setRange, type WeekInput } from "../lib/coach";
 import { addDays } from "../lib/days";
 import { navigate } from "../lib/router";
 import { SPORTS } from "../lib/sports";
@@ -49,6 +49,7 @@ export function Coach({ week, plan }: { week?: string; plan?: boolean }) {
       <Section title="Ausdauer">
         <Card className="divide-y divide-line px-4 py-1">
           <Bar label="Minuten" actual={mins(all.a.enduranceSec)} planned={mins(all.p.enduranceSec)} lo={t.enduranceMin} hi={null} unit=" min" />
+          <LoadRow input={input} />
           <div className="py-2">
             <div className="flex items-baseline gap-2 text-sm">
               <span className="flex-1 font-medium">Locker (Zone 1–2)</span>
@@ -117,6 +118,29 @@ function SportMix({ bySport, noDuration }: { bySport: Record<string, number>; no
         </ul>
       ) : <p className="mt-1 text-soft">Noch keine Ausdauer.</p>}
       {noDuration > 0 && <p className="mt-1 text-xs text-soft">{noDuration} geplante {noDuration === 1 ? "Einheit" : "Einheiten"} ohne bekannte Dauer.</p>}
+    </div>
+  );
+}
+
+/** Belastung: Minuten × Pulszone. Im Wochen-Check gegen den Schnitt der 4 Wochen davor. */
+function LoadRow({ input }: { input: WeekInput }) {
+  const plan = input.mode === "plan";
+  const value = plan ? input.planned.load : input.actual.load;
+  const weeks = input.history.filter((h) => h.enduranceSec > 0);
+  const avg = weeks.length >= 2 ? Math.round(input.history.reduce((t, h) => t + h.load, 0) / input.history.length) : null;
+  const change = avg ? Math.round(((value - avg) / avg) * 100) : null;
+  return (
+    <div className="py-2">
+      <div className="flex items-baseline gap-2 text-sm">
+        <span className="flex-1 font-medium">Belastung</span>
+        <span className="tnum">
+          <b className="font-semibold">{value}</b>
+          {avg !== null && <span className="text-soft"> / Ø {avg}{change !== null && change !== 0 ? ` (${change > 0 ? "+" : "−"}${Math.abs(change)} %)` : ""}</span>}
+        </span>
+      </div>
+      <p className="mt-1 text-xs text-soft">
+        Minuten × Pulszone: 1 min in Zone 2 zählt 2, in Zone 4 zählt 4. {plan ? "So viel bringt die Musterwoche." : avg !== null ? "Ø = Schnitt der 4 Wochen davor; mehr als +30 % auf einmal ist riskant." : "Den Vergleich gibt es ab zwei Wochen mit Ausdauer."}
+      </p>
     </div>
   );
 }
