@@ -1,6 +1,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState, type ReactNode } from "react";
 import { db, DEFAULT_SETTINGS, getSettings, requestPersistence, saveSettings } from "../db/db";
+import { applyReassign, reassignPreview } from "../db/fitImport";
 import { importBackup } from "../db/repo";
 import { clearPlanUndo, ensureHorizon } from "../db/schedule";
 import type { CoachTargets, Settings } from "../db/types";
@@ -174,13 +175,21 @@ function GarminSettings() {
   const [busy, setBusy] = useState(false);
   const [listed, setListed] = useState<number | null>(null);
 
-  const fetchAll = async () => {
-    if (!confirm("Alle Aktivitäten von Garmin holen? Die App lädt die Liste und importiert dann in Blöcken von je " + BATCH + ". Schon Importiertes wird übersprungen, du kannst jederzeit unterbrechen und später weitermachen.")) return;
+  // Importierte Läufe ohne berechnete Bestzeiten (vor dieser Funktion importiert)
+  const missingBests = useLiveQuery(() => db.runs.filter((r) => r.sport === "run" && !!r.fitKey && r.km >= 1 && r.bests == null).count(), []) ?? 0;
+
+  const fetchAll = async (bests = false) => {
+    if (!confirm(bests
+      ? `Die ${missingBests} Läufe noch einmal von Garmin laden, um die Bestzeiten auszurechnen? Sonst ändert sich nichts an ihnen. Es geht in Blöcken von je ${BATCH}, du kannst jederzeit unterbrechen.`
+      : "Alle Aktivitäten von Garmin holen? Die App lädt die Liste und importiert dann in Blöcken von je " + BATCH + ". Schon Importiertes wird übersprungen, du kannst jederzeit unterbrechen und später weitermachen.")) return;
     setBusy(true); setListed(0);
     try {
       // Startzeiten der schon importierten Einheiten, die müssen nicht noch einmal geladen werden
-      const imported = new Set((await db.runs.toArray()).map((r) => r.fitKey?.split("|")[0]).filter((k): k is string => !!k));
-      const n = await queueAll(imported, setListed);
+      const runs = await db.runs.toArray();
+      const start = (k: string | null | undefined) => k?.split("|")[0] ?? "";
+      const imported = new Set(runs.map((r) => start(r.fitKey)).filter(Boolean));
+      const refetch = new Set(bests ? runs.filter((r) => r.sport === "run" && r.km >= 1 && r.bests == null).map((r) => start(r.fitKey)).filter(Boolean) : []);
+      const n = await queueAll(imported, setListed, refetch);
       setGarminError(null);
       if (!n) { toast("Nichts Neues, alles ist schon da."); return; }
       toast(`${n} ältere ${n === 1 ? "Einheit" : "Einheiten"} gefunden`);
@@ -240,10 +249,17 @@ function GarminSettings() {
           {listed !== null && <p className="mt-2 text-soft" aria-live="polite">Liste wird geladen … {listed} Aktivitäten</p>}
           <div className={`mt-3 grid gap-2 ${config.backlog.length ? "grid-cols-2" : ""}`}>
             {config.backlog.length > 0 && <Button variant="plate" disabled={busy} onClick={() => navigate("import?garmin=1")}>Weiter importieren</Button>}
-            <Button disabled={busy} onClick={fetchAll}>{config.backlog.length ? "Liste neu laden" : "Alle Aktivitäten holen"}</Button>
+            <Button disabled={busy} onClick={() => fetchAll()}>{config.backlog.length ? "Liste neu laden" : "Alle Aktivitäten holen"}</Button>
           </div>
+          {missingBests > 0 && (
+            <>
+              <p className="mt-3 text-soft">{missingBests} {missingBests === 1 ? "Lauf wurde" : "Läufe wurden"} importiert, bevor die App Bestzeiten ausrechnen konnte.</p>
+              <Button className="mt-2 w-full" disabled={busy} onClick={() => fetchAll(true)}>Bestzeiten nachladen</Button>
+            </>
+          )}
         </Card>
       )}
+      <ReassignCard />
       <Card className="grid gap-3 p-4">
         <Field label="Worker-Adresse"><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://tracker-garmin-sync.….workers.dev" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></Field>
         <Field label="Sync-Schlüssel" hint={config ? "Leer lassen, um den gespeicherten zu behalten." : "Den Schlüssel, den du beim Einrichten des Workers als SYNC_TOKEN gesetzt hast."}>
@@ -253,6 +269,35 @@ function GarminSettings() {
         <Button variant="plate" disabled={busy} onClick={connect}>{config ? "Speichern und testen" : "Verbinden"}</Button>
       </Card>
     </>
+  );
+}
+
+/** Schon importierte Einheiten mit der aktuellen Zuordnung prüfen und nach Bestätigung umhängen. */
+function ReassignCard() {
+  const imported = useLiveQuery(() => db.runs.filter((r) => !!r.fitKey).count(), []);
+  const [busy, setBusy] = useState(false);
+  if (!imported) return null;
+  const run = async () => {
+    setBusy(true);
+    try {
+      const list = await reassignPreview();
+      if (!list.length) { toast("Alles passt, nichts zu ändern."); return; }
+      const names = new Map((await db.runPlans.toArray()).map((p) => [p.id!, p.name]));
+      const label = (id: number | null) => (id === null ? "ohne Art" : names.get(id) ?? "?");
+      const groups = new Map<string, number>();
+      for (const x of list) { const k = `${label(x.from)} → ${label(x.to)}`; groups.set(k, (groups.get(k) ?? 0) + 1); }
+      const lines = [...groups.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n}× ${k}`).join("\n");
+      if (!confirm(`${list.length} ${list.length === 1 ? "Einheit bekommt" : "Einheiten bekommen"} eine andere Art:\n\n${lines}\n\nÜbernehmen? Ziele und Steigerungen bleiben, wie sie sind.`)) return;
+      const n = await applyReassign(list);
+      toast(`${n} ${n === 1 ? "Einheit" : "Einheiten"} neu zugeordnet`);
+    } finally { setBusy(false); }
+  };
+  return (
+    <Card className="mb-3 p-4 text-sm">
+      <p className="font-semibold">Zuordnung prüfen</p>
+      <p className="mt-1 text-soft">Ordnet die {imported} importierten Einheiten noch einmal deinen Ausdauer-Arten zu, nach Zone und Ziel (Dauer oder Distanz). Was nirgends passt, bleibt ohne Art, damit die Verläufe sauber bleiben. Einheiten, die einen Termin erledigt haben, bleiben, wie sie sind. Vor dem Ändern siehst du die Liste.</p>
+      <Button className="mt-3 w-full" disabled={busy} onClick={run}>Zuordnung prüfen</Button>
+    </Card>
   );
 }
 

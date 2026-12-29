@@ -93,6 +93,14 @@ export function parseFit(bytes: Uint8Array): FitResult {
     .filter((x) => Number.isFinite(x.t) && x.t >= 0 && x.hr > 30 && x.hr < 250)
     .sort((a, b) => a.t - b.t);
 
+  // Strecke je Messpunkt, nur beim Laufen; Rückschritte (GPS) werden geglättet
+  let maxM = 0;
+  const track = sport !== "run" ? undefined : (m.recordMesgs ?? [])
+    .map((r) => ({ t: ((date(r.timestamp)?.getTime() ?? NaN) - t0) / 1000, m: num(r.distance) ?? NaN }))
+    .filter((x) => Number.isFinite(x.t) && x.t >= 0 && Number.isFinite(x.m) && x.m >= 0)
+    .sort((a, b) => a.t - b.t)
+    .map((x) => ({ t: x.t, m: (maxM = Math.max(maxM, x.m)) }));
+
   const lapList: FitLap[] = sport === "swim" ? [] : (m.lapMesgs ?? []).map((l) => ({
     seconds: num(l.totalTimerTime) ?? 0,
     km: (num(l.totalDistance) ?? 0) / 1000,
@@ -113,7 +121,7 @@ export function parseFit(bytes: Uint8Array): FitResult {
       seconds: Math.round(seconds),
       km: Math.round(km * 1000) / 1000,
       avgHr: num(session.avgHeartRate),
-      hr, lapList,
+      hr, lapList, track,
       watchZones: watchZones(m),
     },
   };

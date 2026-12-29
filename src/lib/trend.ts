@@ -70,3 +70,23 @@ export function segments(dates: string[], gap = GAP_DAYS): [number, number][] {
   }
   return dates.length ? out : [];
 }
+
+/* ---------- Effizienz: Tempo bei gleichem Puls ---------- */
+
+/** Nur Einheiten mit Ø-Puls so nah am Bezugspuls: Die Umrechnung ist nur in der Nähe verlässlich. */
+export const EFFICIENCY_SPAN = 15;
+const EFFICIENCY_MIN = 3;
+
+/**
+ * Tempo, umgerechnet auf einen festen Puls (Effizienz-Faktor: Tempo × Puls ÷ Bezugspuls). Bezugspuls ist der typische
+ * Ø-Puls, auf 5 gerundet. Wird das Tempo bei gleichem Puls schneller, wächst die Ausdauer, auch wenn die Läufe verschieden sind.
+ * Ergebnis je Einheit in Sekunden pro km, null ohne Puls oder zu weit weg; null insgesamt bei weniger als drei Werten.
+ */
+export function efficiency(runs: Pick<Run, "km" | "seconds" | "avgHr">[]): { ref: number; values: (number | null)[] } | null {
+  const hrs = runs.map((r) => r.avgHr).filter((h): h is number => h !== null && h > 0);
+  if (hrs.length < EFFICIENCY_MIN) return null;
+  const ref = Math.round(median(hrs) / 5) * 5;
+  const values = runs.map((r) => (r.avgHr && Math.abs(r.avgHr - ref) <= EFFICIENCY_SPAN && r.km > 0 && r.seconds > 0
+    ? (r.seconds / r.km) * (r.avgHr / ref) : null));
+  return values.filter((v) => v !== null).length >= EFFICIENCY_MIN ? { ref, values } : null;
+}

@@ -58,6 +58,14 @@ describe("Zeitziel", () => {
     expect(s.hint).toBe("Noch 1:40 schneller. Zuletzt 1:40 schneller in 4 Wochen, bei dem Tempo etwa in 4 Wochen.");
     expect(evaluateGoal(g, data({ runs: [run("2026-12-22", 4.95, 1480)] }), TODAY).reachedOn).toBe("2026-12-22");
   });
+  it("Bestzeit aus der Garmin-Datei geht vor dem Hochrechnen", () => {
+    const g = goal({ kind: "time", exerciseId: null, sport: "run", km: 5, seconds: 1500, weight: null, reps: null, startValue: null });
+    // 10 km in 53:20 wären hochgerechnet 26:40; der schnellste 5-km-Abschnitt war 24:50
+    const d = data({ runs: [run("2026-12-20", 10, 3200, { bests: [{ km: 1, seconds: 280 }, { km: 5, seconds: 1490 }] })] });
+    const s = evaluateGoal(g, d, TODAY);
+    expect(s.current).toBe(1490);
+    expect(s.reachedOn).toBe("2026-12-20");
+  });
 });
 
 describe("Distanz und Körpergewicht", () => {

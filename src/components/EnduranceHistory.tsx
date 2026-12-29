@@ -5,7 +5,7 @@ import { historyRuns, sportHistory, zoneProgress } from "../lib/endurance";
 import { fmt, niceDate } from "../lib/format";
 import { zoneRange, type ZoneBounds } from "../lib/hrZones";
 import { isBike, swimStyleLabel, tempo } from "../lib/sports";
-import { inRange, plausibleRuns, TREND_RANGES, trendValues, type TrendRange } from "../lib/trend";
+import { efficiency, EFFICIENCY_SPAN, inRange, plausibleRuns, TREND_RANGES, trendValues, type TrendRange } from "../lib/trend";
 import { useToday } from "../lib/useToday";
 import { TrendChart } from "./TrendChart";
 import { Card, Section } from "./ui";
@@ -59,6 +59,9 @@ function TempoTrend({ sport, runs, zone }: { sport: Sport; runs: Run[]; zone?: {
   const tempoTrend = trendValues(list.map((x, i) => ({ date: x.date, value: tempoValues[i] })));
   const hrTrend = trendValues(list.map((x) => ({ date: x.date, value: x.avgHr })));
   const hasHr = hrValues.some((v) => v !== null);
+  // Nur beim Laufen: Tempo bei gleichem Puls
+  const eff = sport === "run" ? efficiency(list) : null;
+  const effTrend = eff ? trendValues(list.map((x, i) => ({ date: x.date, value: eff.values[i] }))) : null;
   const key = `${r}|${list.length}|${dates[dates.length - 1]}`;
   const a = active?.key === key ? active.i : null;
   const pick = (i: number) => setActive({ i, key });
@@ -68,11 +71,12 @@ function TempoTrend({ sport, runs, zone }: { sport: Sport; runs: Run[]; zone?: {
     const k = xs.filter((v): v is number => v !== null);
     return k.length >= 2 ? [k[0], k[k.length - 1]] as const : null;
   };
-  const tt = firstLast(tempoTrend), ht = firstLast(hrTrend);
+  const tt = firstLast(tempoTrend), ht = firstLast(hrTrend), et = effTrend ? firstLast(effTrend) : null;
   const summary = (
     <>
       Trend: <b className="font-semibold text-ink">{tt ? `${tempoText(tt[0])} → ${tempoText(tt[1])}` : tempoText(tempoValues[tempoValues.length - 1])}</b>
       {ht && <>, Ø-Puls <b className="font-semibold text-ink">{hrText(ht[0])} → {hrText(ht[1])}</b></>}
+      {eff && et && <>, bei Puls {eff.ref} <b className="font-semibold text-ink">{tempoText(et[0])} → {tempoText(et[1])}</b></>}
     </>
   );
   const shown = a !== null ? list[a] : null;
@@ -94,11 +98,21 @@ function TempoTrend({ sport, runs, zone }: { sport: Sport; runs: Run[]; zone?: {
             {zone && <span className="font-normal text-soft">(Band: Zone {zone.zone}, {zone.min}–{zone.max})</span>}
           </p>
           <TrendChart dates={dates} from={from} to={today} values={hrValues} trend={hrTrend} format={(v) => `${Math.round(v)} Schläge`} color="var(--pulse)"
-            band={zone ?? undefined} axis active={a} onPick={pick} height={100} label={`Durchschnittspuls${ht ? `, Trend ${hrText(ht[0])} bis ${hrText(ht[1])}` : ""}`} />
+            band={zone ?? undefined} axis={!eff} active={a} onPick={pick} height={100} label={`Durchschnittspuls${ht ? `, Trend ${hrText(ht[0])} bis ${hrText(ht[1])}` : ""}`} />
+        </div>
+      )}
+      {eff && effTrend && (
+        <div>
+          <p className="mb-1 flex flex-wrap items-center gap-1.5 text-sm font-medium">
+            <span aria-hidden className="h-0.5 w-4 rounded-full bg-[var(--tempo)] opacity-60" />Tempo bei Puls {eff.ref} <span className="font-normal text-soft">(oben = fitter)</span>
+          </p>
+          <TrendChart dates={dates} from={from} to={today} values={eff.values} trend={effTrend} format={tempoText} color="var(--tempo)" invert
+            axis active={a} onPick={pick} height={100} label={`Tempo bei Puls ${eff.ref}${et ? `, Trend ${tempoText(et[0])} bis ${tempoText(et[1])}` : ""}`} />
+          <p className="mt-1 text-xs text-soft">Jeder Lauf auf Puls {eff.ref} umgerechnet, nur mit Ø-Puls {eff.ref - EFFICIENCY_SPAN}–{eff.ref + EFFICIENCY_SPAN}. Wirst du bei gleichem Puls schneller, wächst deine Ausdauer.</p>
         </div>
       )}
       <p aria-live="polite" className="min-h-4 text-xs text-soft tnum">
-        {shown ? <>{niceDate(shown.date)}: <b className="font-semibold text-ink">{tempoText(fromPace(sport, shown.seconds / shown.km))}</b>{shown.avgHr !== null && <>, Ø-Puls <b className="font-semibold text-ink">{shown.avgHr}</b></>}</> : summary}
+        {shown ? <>{niceDate(shown.date)}: <b className="font-semibold text-ink">{tempoText(fromPace(sport, shown.seconds / shown.km))}</b>{shown.avgHr !== null && <>, Ø-Puls <b className="font-semibold text-ink">{shown.avgHr}</b></>}{eff?.values[a!] != null && <>, bei Puls {eff.ref} <b className="font-semibold text-ink">{tempoText(eff.values[a!]!)}</b></>}</> : summary}
       </p>
       {hiddenNote}
     </div>

@@ -94,6 +94,14 @@ describe("Alle holen", () => {
     expect(c.backlog[0]).toBeGreaterThan(c.backlog[1]); // neueste zuerst
   });
 
+  it("zum Nachladen: schon Importierte und Gesehene mit Startzeit in refetch kommen wieder in die Warteschlange", async () => {
+    saveGarmin({ ...base, seen: [999] });
+    vi.stubGlobal("fetch", worker());
+    const imported = new Set([gmtIso(all[1].startGmt)!]);
+    await queueAll(imported, () => {}, new Set([gmtIso(all[1].startGmt)!]));
+    expect(loadGarmin()!.backlog).toContain(999);
+  });
+
   it("alter Worker ohne Blättern: klare Meldung statt Endlosschleife", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ activities: all.slice(0, 100) })));
     await expect(listPage(base, "2000-01-01", 100)).rejects.toThrow("npx wrangler deploy");

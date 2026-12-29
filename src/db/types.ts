@@ -229,6 +229,8 @@ export interface Run {
   zoneSeconds?: number[] | null;
   /** Herkunft aus einer Garmin-Datei, verhindert doppelten Import */
   fitKey?: string | null;
+  /** Schnellste Zeiten innerhalb der Einheit (nur Laufen aus .fit); [] = berechnet, keine; fehlt = noch nicht berechnet */
+  bests?: { km: number; seconds: number }[] | null;
 }
 
 /* ---------- Laufendes Training (Entwurf, übersteht App-Neustarts) ---------- */

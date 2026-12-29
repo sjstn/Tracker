@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { boundsFromMax } from "./hrZones";
 import type { Exercise, LoggedSet, PlanDay, Run, RunPlan, TrainingRef, WorkoutSession } from "../db/types";
 import {
-  actualWeek, coachHints, coachTargets, dismissHint, emptyTotals, FOCUS_TARGETS, planInput, planSeconds, pruneDismissed, refTotals, runIntensity,
+  actualWeek, coachHints, coachTargets, dismissHint, emptyTotals, enduranceLoad, FOCUS_TARGETS, planInput, planSeconds, pruneDismissed, refTotals, runIntensity,
   status, visibleHints, weekInput, type CoachSnapshot, type Hint, type WeekInput, type WeekTotals,
 } from "./coach";
 
@@ -176,6 +176,27 @@ describe("coachHints", () => {
     expect(keys(coachHints(input({ actual, history: [week(120), week(120), week(120), week(120)] }), T))).toEqual(["ramp-endurance"]);
     // Nur eine Woche mit Einträgen: noch nicht bewertet
     expect(keys(coachHints(input({ actual, history: [week(0), week(0), week(0), week(480)] }), T))).toEqual([]);
+  });
+  it("Belastung schnell gesteigert: geht vor den Minuten, auch bei gleichen Minuten aber härter", () => {
+    const week = (load: number) => totals({ enduranceSec: 150 * 60, easySec: 150 * 60, strength: 3, load });
+    // Gleiche Minuten, aber viel in Zone 4: nur die Belastung schlägt an
+    const harder = totals({ ...balanced, enduranceSec: 150 * 60, easySec: 120 * 60, hardSec: 30 * 60, load: 500 });
+    const h = coachHints(input({ actual: harder, history: [week(330), week(330), week(330), week(330)] }), T);
+    expect(keys(h)).toEqual(["ramp-load"]);
+    expect(h[0].text).toBe("Belastung 500, im Schnitt der letzten 4 Wochen 330 (+52 %). Mehr als 30 % auf einmal erhöht das Verletzungsrisiko. Mach die nächsten Einheiten locker in Zone 2.");
+    // Mehr Minuten und mehr Belastung: nur ein Hinweis
+    const more = totals({ ...balanced, enduranceSec: 220 * 60, easySec: 220 * 60, load: 460 });
+    expect(keys(coachHints(input({ actual: more, history: [week(300), week(300), week(300), week(300)] }), T))).toEqual(["ramp-load"]);
+    // Zu wenig Grundlast: nicht bewertet
+    expect(keys(coachHints(input({ actual: totals({ ...balanced, load: 200 }), history: [week(60), week(60), week(60), week(60)] }), T))).toEqual([]);
+  });
+  it("Belastung einer Einheit: Zonen-Sekunden, sonst Puls, Zone, Intervalle", () => {
+    const base = { seconds: 3600, zoneSeconds: null, avgHr: null, hrZone: null, intervals: null, runPlanId: undefined };
+    expect(enduranceLoad({ ...base, zoneSeconds: [600, 2400, 600, 0, 0] }, null, [])).toBe(10 + 80 + 30);
+    expect(enduranceLoad({ ...base, avgHr: 150 }, [104, 124, 144, 165, 185, 208], [])).toBe(180);
+    expect(enduranceLoad({ ...base, hrZone: 2 }, null, [])).toBe(120);
+    expect(enduranceLoad({ ...base, intervals: [{ km: 1, seconds: 240 }] }, null, [])).toBe(240);
+    expect(enduranceLoad(base, null, [])).toBe(120);
   });
   it("Plan-Check: Texte zur Musterwoche, zu viel ab Plan", () => {
     const planned = totals({ ...balanced, setsOf: { ...balanced.setsOf, Brust: 22, "Rücken": 16 } });

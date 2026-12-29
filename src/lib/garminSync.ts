@@ -121,7 +121,8 @@ const MAX_PAGES = 200;
  * Alle Aktivitäten auflisten und die noch fehlenden Ausdauer-Einheiten in die Warteschlange legen.
  * `imported`: Startzeiten (ISO, UTC) der schon importierten Einheiten, die werden gar nicht erst geladen.
  */
-export async function queueAll(imported: Set<string>, onPage: (listed: number) => void = () => {}): Promise<number> {
+/** `refetch`: Startzeiten (UTC) schon importierter Einheiten, die trotzdem noch einmal geladen werden, z. B. für Bestzeiten. */
+export async function queueAll(imported: Set<string>, onPage: (listed: number) => void = () => {}, refetch: Set<string> = new Set()): Promise<number> {
   const c = loadGarmin();
   if (!c) return 0;
   const all: GarminListItem[] = [];
@@ -136,7 +137,7 @@ export async function queueAll(imported: Set<string>, onPage: (listed: number) =
   }
   const skip = new Set([...c.seen, ...c.pending]);
   const backlog = all
-    .filter((a) => isEnduranceType(a.type) && !skip.has(a.id) && !imported.has(gmtIso(a.startGmt) ?? ""))
+    .filter((a) => isEnduranceType(a.type) && (refetch.has(gmtIso(a.startGmt) ?? "") || (!skip.has(a.id) && !imported.has(gmtIso(a.startGmt) ?? ""))))
     .map((a) => a.id);
   saveGarmin({ ...(loadGarmin() ?? c), backlog });
   return backlog.length;
