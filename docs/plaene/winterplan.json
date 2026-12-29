@@ -1,0 +1,99 @@
+{
+  "format": "tracker-plan",
+  "version": 1,
+  "name": "Winterplan Muskelaufbau + Zone 2",
+  "notes": [
+    "Grundübungen 1-2 RIR, Rumänisches Kreuzheben 2 RIR, Isolation 0-1 RIR.",
+    "Woche 1-2: bei Isolationsübungen einen Satz weniger.",
+    "Dienstags morgens Z2 kurz, abends Push. Bei schlechter Erholung zuerst Z2 kurz auslassen.",
+    "Woche 7 und 13 leicht: halbe Kraftsätze, Läufe 40 und 50 min.",
+    "Beim ersten Mal Gewicht senken: 10-15 % bei 8-12 Wdh., 20-30 % bei 12-20 Wdh."
+  ],
+  "exercises": [
+    { "name": "Klimmzug", "aliases": ["Klimmzüge"], "muscleGroup": "Rücken" },
+    { "name": "T-Bar-Rudern", "aliases": ["T-Bar Row"], "muscleGroup": "Rücken" },
+    { "name": "Reverse Fly", "aliases": ["Reverse Flys", "Hintere Schulter am Kabel"], "muscleGroup": "Schultern" },
+    { "name": "Scottcurl", "aliases": ["Preacher Curl"], "muscleGroup": "Arme" },
+    { "name": "Hammercurl", "aliases": ["Hammer Curl"], "muscleGroup": "Arme" },
+    { "name": "Beinstrecker", "muscleGroup": "Beine" },
+    { "name": "Beinbeuger", "muscleGroup": "Beine" },
+    { "name": "Bankdrücken (Langhantel)", "aliases": ["Bankdrücken Langhantel"], "muscleGroup": "Brust" },
+    { "name": "Schrägbankdrücken (Maschine)", "aliases": ["Schrägbankdrücken Maschine"], "muscleGroup": "Brust" },
+    { "name": "Butterfly", "aliases": ["Butterfly (Maschine)"], "muscleGroup": "Brust" },
+    { "name": "Seitheben", "muscleGroup": "Schultern" },
+    { "name": "Trizepsstrecken über Kopf", "muscleGroup": "Arme" },
+    { "name": "Trizepsdrücken am Kabel", "aliases": ["Trizepsdrücken Kabel"], "muscleGroup": "Arme" },
+    { "name": "Hack Squat", "muscleGroup": "Beine" },
+    { "name": "Rumänisches Kreuzheben", "muscleGroup": "Beine" },
+    { "name": "Beinpresse", "muscleGroup": "Beine" },
+    { "name": "Wadenheben (stehend)", "aliases": ["Wadenheben stehend"], "muscleGroup": "Beine" },
+    { "name": "Kabel-Crunch", "muscleGroup": "Bauch" },
+    { "name": "Schrägbankdrücken (Kurzhantel)", "aliases": ["Schrägbankdrücken Kurzhantel"], "muscleGroup": "Brust" },
+    { "name": "Latzug (eng)", "aliases": ["Latziehen eng"], "muscleGroup": "Rücken" },
+    { "name": "Bayesian Curl", "aliases": ["Bayesian Curls"], "muscleGroup": "Arme" }
+  ],
+  "routines": [
+    {
+      "name": "Pull + Beine",
+      "exercises": [
+        { "exercise": "Klimmzug", "warmupSets": 1, "sets": 3, "reps": [6, 10], "incrementKg": 2.5 },
+        { "exercise": "T-Bar-Rudern", "warmupSets": 1, "sets": 3, "reps": [8, 12], "incrementKg": 2.5 },
+        { "exercise": "Reverse Fly", "warmupSets": 1, "sets": 2, "reps": [12, 20], "incrementKg": 1 },
+        { "exercise": "Scottcurl", "warmupSets": 0, "sets": 3, "reps": [8, 12], "incrementKg": 2.5 },
+        { "exercise": "Hammercurl", "warmupSets": 0, "sets": 2, "reps": [10, 15], "incrementKg": 1 },
+        { "exercise": "Beinstrecker", "warmupSets": 1, "sets": 2, "reps": [10, 15], "incrementKg": 2.5 },
+        { "exercise": "Beinbeuger", "warmupSets": 1, "sets": 2, "reps": [10, 15], "incrementKg": 2.5 }
+      ]
+    },
+    {
+      "name": "Push",
+      "exercises": [
+        { "exercise": "Bankdrücken (Langhantel)", "warmupSets": 1, "sets": 3, "reps": [5, 8], "incrementKg": 2.5 },
+        { "exercise": "Schrägbankdrücken (Maschine)", "warmupSets": 1, "sets": 3, "reps": [8, 12], "incrementKg": 2.5 },
+        { "exercise": "Butterfly", "warmupSets": 1, "sets": 2, "reps": [10, 15], "incrementKg": 2.5 },
+        { "exercise": "Seitheben", "warmupSets": 1, "sets": 3, "reps": [12, 20], "incrementKg": 1 },
+        { "exercise": "Trizepsstrecken über Kopf", "warmupSets": 0, "sets": 3, "reps": [10, 15], "incrementKg": 2.5 },
+        { "exercise": "Trizepsdrücken am Kabel", "warmupSets": 0, "sets": 2, "reps": [10, 15], "incrementKg": 2.5 }
+      ]
+    },
+    {
+      "name": "Legs",
+      "exercises": [
+        { "exercise": "Hack Squat", "warmupSets": 1, "sets": 3, "reps": [6, 10], "incrementKg": 5 },
+        { "exercise": "Rumänisches Kreuzheben", "warmupSets": 1, "sets": 3, "reps": [6, 10], "incrementKg": 2.5 },
+        { "exercise": "Beinpresse", "warmupSets": 1, "sets": 2, "reps": [10, 15], "incrementKg": 5 },
+        { "exercise": "Beinbeuger", "warmupSets": 1, "sets": 2, "reps": [10, 15], "incrementKg": 2.5 },
+        { "exercise": "Wadenheben (stehend)", "warmupSets": 1, "sets": 4, "reps": [8, 15], "incrementKg": 2.5 },
+        { "exercise": "Kabel-Crunch", "warmupSets": 0, "sets": 3, "reps": [10, 15], "incrementKg": 2.5 }
+      ]
+    },
+    {
+      "name": "Upper Brust + Arme",
+      "exercises": [
+        { "exercise": "Schrägbankdrücken (Kurzhantel)", "warmupSets": 1, "sets": 3, "reps": [6, 10], "incrementKg": 2 },
+        { "exercise": "Latzug (eng)", "warmupSets": 1, "sets": 3, "reps": [8, 12], "incrementKg": 2.5 },
+        { "exercise": "Butterfly", "warmupSets": 1, "sets": 2, "reps": [10, 15], "incrementKg": 2.5 },
+        { "exercise": "Seitheben", "warmupSets": 1, "sets": 3, "reps": [12, 20], "incrementKg": 1 },
+        { "exercise": "Bayesian Curl", "warmupSets": 0, "sets": 3, "reps": [10, 15], "incrementKg": 1 },
+        { "exercise": "Trizepsstrecken über Kopf", "warmupSets": 0, "sets": 3, "reps": [10, 15], "incrementKg": 2.5 }
+      ]
+    }
+  ],
+  "runPlans": [
+    { "name": "Zone 2", "sport": "run", "targetMinutes": 45, "hrZone": 2, "incrementMinutes": 1, "capMinutes": 50 },
+    { "name": "Z2 lang", "sport": "run", "targetMinutes": 60, "hrZone": 2, "incrementMinutes": 2, "capMinutes": 80 },
+    { "name": "Z2 kurz", "sport": "run", "targetMinutes": 25, "hrZone": 2, "incrementMinutes": 2, "capMinutes": 40 }
+  ],
+  "week": {
+    "shiftMode": "fixedWeek",
+    "days": [
+      [{ "routine": "Pull + Beine" }],
+      [{ "runPlan": "Z2 kurz" }, { "routine": "Push" }],
+      [{ "runPlan": "Zone 2" }],
+      [{ "routine": "Legs" }],
+      [{ "routine": "Upper Brust + Arme" }],
+      [{ "runPlan": "Z2 lang" }],
+      []
+    ]
+  }
+}

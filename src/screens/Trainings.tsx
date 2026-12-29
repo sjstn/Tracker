@@ -91,6 +91,7 @@ export function Trainings() {
       {list("runPlan", "Ausdauer", "Noch keine Ausdauer-Art. Leg oben mit „+ Neu“ z. B. „Zone 2“ oder „Longrun“ an.", runPlans.map((p) => (
         { id: p.id!, name: p.name, sub: sportLabel(p.sport), detail: describeTarget(p, zones), action: "Eintragen", open: () => navigate(`runplan/${p.id}`), run: () => log(p.id!) }
       )))}
+      <Button variant="ghost" className="mt-6 w-full" onClick={() => navigate("planimport")}>Plan importieren</Button>
       <NewSheet open={adding} onClose={() => setAdding(false)} orders={{ routine: nextOrder(routines), runPlan: nextOrder(runPlans) }} />
     </div>
   );
