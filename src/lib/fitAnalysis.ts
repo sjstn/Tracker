@@ -29,6 +29,8 @@ export interface FitActivity {
   /** Puls je Messpunkt: Sekunden seit Start, Schläge */
   hr: { t: number; hr: number }[];
   lapList: FitLap[];
+  /** Nur Laufen: zurückgelegte Meter je Messpunkt (Sekunden seit Start), für Bestzeiten */
+  track?: { t: number; m: number }[];
   /** Zonen, mit denen die Uhr gerechnet hat (z. B. nach Laktatschwelle): sechs Grenzen, Sekunden je Zone */
   watchZones?: { bounds: ZoneBounds; seconds: number[] | null } | null;
 }
@@ -135,6 +137,57 @@ export function recognize(a: FitActivity, zones: ZoneBounds | null): Recognized 
     pauseSeconds: iv?.pauseSeconds ?? null,
     easyPercent: zs && total > 0 ? Math.round(((zs[0] + zs[1]) / total) * 100) : null,
   };
+}
+
+/* ---------- Bestzeiten ---------- */
+
+export const BEST_DISTANCES: { km: number; label: string }[] = [
+  { km: 1, label: "1 km" }, { km: 5, label: "5 km" }, { km: 10, label: "10 km" },
+  { km: 21.0975, label: "Halbmarathon" }, { km: 42.195, label: "Marathon" },
+];
+/** Schneller als 2:30 /km ist ein GPS-Sprung, keine Bestzeit. */
+const FASTEST_PACE = 150;
+
+/**
+ * Schnellste Zeit je Strecke innerhalb einer Aktivität, auch mitten in einem längeren Lauf.
+ * Gleitendes Fenster über die Strecke, der Startpunkt wird zwischen zwei Messpunkten interpoliert.
+ */
+export function bestEfforts(track: { t: number; m: number }[], distances = BEST_DISTANCES.map((d) => d.km)): { km: number; seconds: number }[] {
+  const out: { km: number; seconds: number }[] = [];
+  if (track.length < 2) return out;
+  for (const km of distances) {
+    const D = km * 1000;
+    if (track[track.length - 1].m - track[0].m < D) continue;
+    let best = Infinity;
+    let j = 0;
+    for (let i = 1; i < track.length; i++) {
+      const end = track[i].m;
+      while (j + 1 < i && end - track[j + 1].m >= D) j++;
+      if (end - track[j].m < D) continue;
+      const a = track[j], b = track[j + 1];
+      const startM = end - D;
+      const start = b.m > a.m ? a.t + ((b.t - a.t) * (startM - a.m)) / (b.m - a.m) : a.t;
+      best = Math.min(best, track[i].t - start);
+    }
+    if (Number.isFinite(best) && best / km >= FASTEST_PACE) out.push({ km, seconds: Math.round(best) });
+  }
+  return out;
+}
+
+const sameKm = (a: number, b: number) => Math.abs(a - b) < 0.001;
+/** Bestzeit einer Einheit für eine Strecke, sonst null. */
+export const bestFor = (run: Pick<Run, "bests">, km: number) => run.bests?.find((b) => sameKm(b.km, km))?.seconds ?? null;
+
+/** Beste Zeit je Strecke über alle Einheiten, mit Tag und Einheit. */
+export function personalBests(runs: Run[]): { km: number; label: string; seconds: number; date: string; runId: number | undefined }[] {
+  return BEST_DISTANCES.flatMap((d) => {
+    let top: Run | null = null, sec = Infinity;
+    for (const r of runs) {
+      const s = r.sport === "run" ? bestFor(r, d.km) : null;
+      if (s !== null && (s < sec || (s === sec && top && r.date < top.date))) { sec = s; top = r; }
+    }
+    return top ? [{ km: d.km, label: d.label, seconds: sec, date: top.date, runId: top.id }] : [];
+  });
 }
 
 export interface PlanMatch {

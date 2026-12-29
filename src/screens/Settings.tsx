@@ -175,13 +175,21 @@ function GarminSettings() {
   const [busy, setBusy] = useState(false);
   const [listed, setListed] = useState<number | null>(null);
 
-  const fetchAll = async () => {
-    if (!confirm("Alle Aktivitäten von Garmin holen? Die App lädt die Liste und importiert dann in Blöcken von je " + BATCH + ". Schon Importiertes wird übersprungen, du kannst jederzeit unterbrechen und später weitermachen.")) return;
+  // Importierte Läufe ohne berechnete Bestzeiten (vor dieser Funktion importiert)
+  const missingBests = useLiveQuery(() => db.runs.filter((r) => r.sport === "run" && !!r.fitKey && r.km >= 1 && r.bests == null).count(), []) ?? 0;
+
+  const fetchAll = async (bests = false) => {
+    if (!confirm(bests
+      ? `Die ${missingBests} Läufe noch einmal von Garmin laden, um die Bestzeiten auszurechnen? Sonst ändert sich nichts an ihnen. Es geht in Blöcken von je ${BATCH}, du kannst jederzeit unterbrechen.`
+      : "Alle Aktivitäten von Garmin holen? Die App lädt die Liste und importiert dann in Blöcken von je " + BATCH + ". Schon Importiertes wird übersprungen, du kannst jederzeit unterbrechen und später weitermachen.")) return;
     setBusy(true); setListed(0);
     try {
       // Startzeiten der schon importierten Einheiten, die müssen nicht noch einmal geladen werden
-      const imported = new Set((await db.runs.toArray()).map((r) => r.fitKey?.split("|")[0]).filter((k): k is string => !!k));
-      const n = await queueAll(imported, setListed);
+      const runs = await db.runs.toArray();
+      const start = (k: string | null | undefined) => k?.split("|")[0] ?? "";
+      const imported = new Set(runs.map((r) => start(r.fitKey)).filter(Boolean));
+      const refetch = new Set(bests ? runs.filter((r) => r.sport === "run" && r.km >= 1 && r.bests == null).map((r) => start(r.fitKey)).filter(Boolean) : []);
+      const n = await queueAll(imported, setListed, refetch);
       setGarminError(null);
       if (!n) { toast("Nichts Neues, alles ist schon da."); return; }
       toast(`${n} ältere ${n === 1 ? "Einheit" : "Einheiten"} gefunden`);
@@ -241,8 +249,14 @@ function GarminSettings() {
           {listed !== null && <p className="mt-2 text-soft" aria-live="polite">Liste wird geladen … {listed} Aktivitäten</p>}
           <div className={`mt-3 grid gap-2 ${config.backlog.length ? "grid-cols-2" : ""}`}>
             {config.backlog.length > 0 && <Button variant="plate" disabled={busy} onClick={() => navigate("import?garmin=1")}>Weiter importieren</Button>}
-            <Button disabled={busy} onClick={fetchAll}>{config.backlog.length ? "Liste neu laden" : "Alle Aktivitäten holen"}</Button>
+            <Button disabled={busy} onClick={() => fetchAll()}>{config.backlog.length ? "Liste neu laden" : "Alle Aktivitäten holen"}</Button>
           </div>
+          {missingBests > 0 && (
+            <>
+              <p className="mt-3 text-soft">{missingBests} {missingBests === 1 ? "Lauf wurde" : "Läufe wurden"} importiert, bevor die App Bestzeiten ausrechnen konnte.</p>
+              <Button className="mt-2 w-full" disabled={busy} onClick={() => fetchAll(true)}>Bestzeiten nachladen</Button>
+            </>
+          )}
         </Card>
       )}
       <ReassignCard />

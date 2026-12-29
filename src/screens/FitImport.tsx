@@ -4,7 +4,7 @@ import { db } from "../db/db";
 import { applyImport, openItemFor, prepareImport, type ImportAction, type ImportRow } from "../db/fitImport";
 import type { PlanDay, RunPlan } from "../db/types";
 import { Button, Card, Empty, Header, Section, Select, toast } from "../components/ui";
-import type { FitActivity } from "../lib/fitAnalysis";
+import { BEST_DISTANCES, type FitActivity } from "../lib/fitAnalysis";
 import { collectFitFiles, expandArchive, type NamedBytes } from "../lib/fitFiles";
 import { deferIds, downloadActivity, GarminSyncError, loadGarmin, markSeen, nextBatch, singleActivityError } from "../lib/garminSync";
 import { clock, niceDate } from "../lib/format";
@@ -112,9 +112,9 @@ export function FitImport({ garmin = false }: { garmin?: boolean }) {
   const save = async (rows: ImportRow[]) => {
     setStage({ kind: "saving" });
     try {
-      const { created, merged } = await applyImport(rows, today);
+      const { created, merged, patched } = await applyImport(rows, today);
       markSeen(garminIds.current);
-      const done = [created && `${created} neu`, merged && `${merged} ergänzt`].filter(Boolean).join(", ") || "Nichts importiert";
+      const done = [created && `${created} neu`, merged && `${merged} ergänzt`, patched && `${patched}× Bestzeiten nachgetragen`].filter(Boolean).join(", ") || "Nichts importiert";
       const left = garmin && fromBacklog.current && garminIds.current.length ? (loadGarmin()?.backlog ?? []).filter((id) => !failedNow.current.has(id)).length : 0;
       if (left) {
         toast(`${done}. Weiter mit den nächsten …`);
@@ -177,6 +177,7 @@ function Review({ stage, plans, onSave, onCancel }: {
     update(row.activity.key, { runPlanId, planItemId: row.action === "new" ? openItemFor(stage.planDays, row.activity.date, runPlanId, taken) : null });
   };
   const count = rows.filter((r) => r.action !== "skip").length;
+  const patches = rows.filter((r) => r.patch).length;
   const shown = [...rows].reverse();
 
   return (
@@ -201,11 +202,15 @@ function Review({ stage, plans, onSave, onCancel }: {
       </ul>
       <div className="sticky bottom-0 -mx-4 mt-4 grid grid-cols-[auto_1fr] gap-2 bg-bg/95 px-4 py-3 backdrop-blur">
         <Button onClick={onCancel}>Abbrechen</Button>
-        <Button variant="plate" disabled={!count} onClick={() => onSave(rows)}>{count} {count === 1 ? "Einheit" : "Einheiten"} importieren</Button>
+        <Button variant="plate" disabled={!count && !patches} onClick={() => onSave(rows)}>
+          {count || !patches ? `${count} ${count === 1 ? "Einheit" : "Einheiten"} importieren` : `Bestzeiten für ${patches} ${patches === 1 ? "Lauf" : "Läufe"} übernehmen`}
+        </Button>
       </div>
     </>
   );
 }
+
+const bestLabel = (km: number) => BEST_DISTANCES.find((d) => d.km === km)?.label ?? `${km} km`;
 
 function recognizedText(row: ImportRow): string {
   const { rec, activity: a } = row;
@@ -229,7 +234,10 @@ function ReviewRow({ row, plans, onAction, onPlan }: { row: ImportRow; plans: Ru
           <span className="text-xs text-soft">{niceDate(a.date)}</span>
         </div>
         <p className="text-xs text-soft tnum">{clock(a.seconds)}{a.avgHr ? ` · Ø ${Math.round(a.avgHr)}` : ""} · {recognizedText(row)}</p>
-        {row.existing?.kind === "imported" && <p className="mt-1 text-xs text-soft">Schon importiert.</p>}
+        {row.existing?.kind === "imported" && <p className="mt-1 text-xs text-soft">Schon importiert.{row.patch ? " Bestzeiten werden nachgetragen." : ""}</p>}
+        {row.action !== "skip" && row.records.length > 0 && (
+          <p className="mt-1 text-xs font-semibold text-ok">Neue Bestzeit: {row.records.map((km) => `${bestLabel(km)} ${clock(row.bests!.find((b) => b.km === km)!.seconds)}`).join(", ")}</p>
+        )}
         {row.existing?.kind === "manual" && <p className="mt-1 text-xs text-soft">Am selben Tag ist schon eine ähnliche Einheit eingetragen. „Ergänzen“ übernimmt Puls, Zonen und genaue Werte in den vorhandenen Eintrag.</p>}
         {row.action !== "skip" && (
           <div className="mt-2 grid grid-cols-[1fr_auto] items-center gap-2">

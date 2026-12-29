@@ -1,6 +1,7 @@
 import type { BodyweightEntry, Exercise, Goal, LoggedSet, Run, Sport } from "../db/types";
 import { addDays, daysBetween } from "./days";
 import { clock, fmt, localDay, niceDate } from "./format";
+import { bestFor } from "./fitAnalysis";
 import { DISTANCE_TOLERANCE_KM, fmtDistance, sportLabel } from "./sports";
 
 /* Ziele: reine Auswertung aus Sätzen, Ausdauer-Einheiten und Körpergewicht. */
@@ -72,8 +73,13 @@ function points(g: Goal, d: GoalData): Point[] {
     const km = g.km ?? 0;
     const runs = d.runs.filter((r) => r.sport === sport && r.km > 0 && r.seconds > 0 && !r.intervals?.length);
     if (g.kind === "distance") return runs.map((r) => ({ day: r.date, value: r.km })).sort(byDay);
+    // Bestzeit aus der Pulsuhr-Datei geht vor: echte Zeit auf der Strecke, auch mitten in einem längeren Lauf
     return runs.filter((r) => r.km >= km - DISTANCE_TOLERANCE_KM[sport])
-      .map((r) => ({ day: r.date, value: Math.round((r.seconds * km) / r.km) })).sort(byDay);
+      .map((r) => {
+        const scaled = Math.round((r.seconds * km) / r.km);
+        const best = bestFor(r, km);
+        return { day: r.date, value: best !== null ? Math.min(best, scaled) : scaled };
+      }).sort(byDay);
   }
   return d.bodyweight.map((b) => ({ day: localDay(b.recordedAt), value: b.weight })).sort(byDay);
 }

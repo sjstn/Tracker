@@ -3,7 +3,7 @@ import { zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import type { PlanDay, Run, RunPlan } from "../db/types";
 import { parseFit } from "./fit";
-import { detectIntervals, detectZone, findExisting, matchPlan, recognize, zoneSeconds, type FitActivity, type FitLap } from "./fitAnalysis";
+import { bestEfforts, detectIntervals, detectZone, findExisting, matchPlan, personalBests, recognize, storedZone, zoneSeconds, type FitActivity, type FitLap } from "./fitAnalysis";
 import { expandArchive } from "./fitFiles";
 import { boundsFromMax } from "./hrZones";
 
@@ -200,5 +200,40 @@ describe("expandArchive", () => {
     const out = await expandArchive("export.zip", outer);
     expect(out.map((x) => x.name).sort()).toEqual(["a.fit", "b.FIT"]);
     expect(parseFit(out[0].bytes).ok).toBe(true);
+  });
+});
+
+describe("Bestzeiten", () => {
+  // 12 km: 2 km locker (6:00/km), 5 km schnell (4:48/km), Rest locker; Messpunkt jede Sekunde
+  const track: { t: number; m: number }[] = [];
+  let m = 0;
+  for (let t = 0; m < 12000; t++) {
+    track.push({ t, m });
+    m += m >= 2000 && m < 7000 ? 1000 / 288 : 1000 / 360;
+  }
+  it("schnellster Abschnitt mitten im Lauf, längere Strecken fehlen", () => {
+    const b = bestEfforts(track);
+    expect(b.map((x) => x.km)).toEqual([1, 5, 10]);
+    expect(b[0].seconds).toBeCloseTo(288, -0.5);
+    expect(b[1].seconds).toBeGreaterThanOrEqual(1439);
+    expect(b[1].seconds).toBeLessThanOrEqual(1441);
+    // 10 km: 5 schnelle + 5 lockere
+    expect(b[2].seconds).toBeGreaterThanOrEqual(1440 + 1800 - 2);
+    expect(b[2].seconds).toBeLessThanOrEqual(1440 + 1800 + 2);
+  });
+  it("GPS-Sprung ist keine Bestzeit; zu kurz gibt nichts", () => {
+    expect(bestEfforts([{ t: 0, m: 0 }, { t: 60, m: 1200 }])).toEqual([]);
+    expect(bestEfforts([{ t: 0, m: 0 }, { t: 100, m: 400 }])).toEqual([]);
+  });
+  it("beste je Strecke über alle Läufe, bei Gleichstand der frühere", () => {
+    const r = (id: number, date: string, bests: { km: number; seconds: number }[], sport: "run" | "bike_indoor" = "run") =>
+      ({ id, date, km: 10, seconds: 3000, sport, bests } as never);
+    const pb = personalBests([r(1, "2026-11-01", [{ km: 5, seconds: 1500 }]), r(2, "2026-12-01", [{ km: 5, seconds: 1500 }, { km: 1, seconds: 270 }]), r(3, "2026-12-02", [{ km: 1, seconds: 200 }], "bike_indoor")]);
+    expect(pb.map((b) => [b.label, b.seconds, b.runId])).toEqual([["1 km", 270, 2], ["5 km", 1500, 1]]);
+  });
+  it("Zone einer gespeicherten Einheit: Median der Zonen-Sekunden, sonst Puls", () => {
+    expect(storedZone({ zoneSeconds: [600, 1500, 900, 0, 0], avgHr: null }, null)).toBe(2);
+    expect(storedZone({ zoneSeconds: null, avgHr: 150 }, [104, 124, 144, 165, 185, 208])).toBe(3);
+    expect(storedZone({ zoneSeconds: null, avgHr: null }, null)).toBeNull();
   });
 });
