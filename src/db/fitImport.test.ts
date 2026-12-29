@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import type { FitActivity } from "../lib/fitAnalysis";
 import { AppDB, getSettings, RUN_FIELD_DEFAULTS, RUN_PLAN_FIELD_DEFAULTS, saveSettings } from "./db";
-import { rememberWatchZones } from "./fitImport";
+import { applyReassign, reassignPreview, rememberWatchZones } from "./fitImport";
 import { saveRun } from "./repo";
 
 const WATCH = [104, 124, 144, 165, 185, 208];
@@ -35,5 +35,32 @@ describe("Pulszonen der Uhr", () => {
     await db.open();
     await saveSettings({ watchZones: { bounds: [1, 2, 3], date: "2026-12-21" }, zoneSource: "x" as never }, db);
     expect(await getSettings(db)).toMatchObject({ watchZones: null, zoneSource: "watch" });
+  });
+});
+
+describe("Importierte Einheiten neu zuordnen", () => {
+  it("schlägt passendere Arten vor; Termine und Einträge von Hand bleiben", async () => {
+    const db = new AppDB("reassign-" + Math.random());
+    await db.open();
+    await saveSettings({ watchZones: { bounds: WATCH, date: "2026-12-01" } }, db);
+    const base = { ...RUN_PLAN_FIELD_DEFAULTS, paceMin: null, paceMax: null, targetKind: "duration" as const };
+    const run = (await db.runPlans.add({ ...base, name: "Run", order: 0, targetValue: 2700 })) as number;
+    const long = (await db.runPlans.add({ ...base, name: "Longrun", order: 1, targetKind: "distance", targetValue: 15 })) as number;
+    const r = (o: object) => db.runs.add({ ...RUN_FIELD_DEFAULTS, date: "2026-12-10", note: null, km: 5, seconds: 2700, avgHr: 150, runPlanId: run, fitKey: "k", ...o });
+    const longId = await r({ km: 16, seconds: 5700, date: "2026-12-11" });
+    const shortId = await r({ km: 1.5, seconds: 600, date: "2026-12-12" });
+    await r({ km: 16, seconds: 5700, planItemId: "x" }); // erledigte einen Termin
+    await r({ km: 16, seconds: 5700, fitKey: null }); // von Hand
+    await r({}); // passt schon
+
+    const list = await reassignPreview(db);
+    expect(list).toEqual([
+      { runId: longId, date: "2026-12-11", from: run, to: long },
+      { runId: shortId, date: "2026-12-12", from: run, to: null },
+    ]);
+    expect(await applyReassign(list, db)).toBe(2);
+    expect((await db.runs.get(longId as number))!.runPlanId).toBe(long);
+    expect((await db.runs.get(shortId as number))!.runPlanId).toBeUndefined();
+    expect(await reassignPreview(db)).toEqual([]);
   });
 });

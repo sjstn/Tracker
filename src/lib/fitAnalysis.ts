@@ -33,7 +33,7 @@ export interface FitActivity {
   watchZones?: { bounds: ZoneBounds; seconds: number[] | null } | null;
 }
 
-const zoneOf = (hr: number, bounds: ZoneBounds): HrZone => {
+export const zoneOf = (hr: number, bounds: ZoneBounds): HrZone => {
   for (const z of [5, 4, 3, 2] as const) if (hr >= bounds[z - 1]) return z;
   return 1;
 };
@@ -144,20 +144,56 @@ export interface PlanMatch {
   plannedOther: string | null;
 }
 
-/** Passende Art: gleiche Sportart, dann Intervalle bzw. erkannte Zone, sonst Art ohne Zone. Ein offener Termin am Tag wird mit erledigt. */
-export function matchPlan(a: Pick<FitActivity, "date" | "sport">, r: Pick<Recognized, "zone" | "intervals">, plans: RunPlan[], planDays: PlanDay[], taken: Set<string> = new Set()): PlanMatch {
+/** Höchstens so weit (anteilig) darf eine Einheit vom Ziel der Art abweichen, um ohne passende Zone zugeordnet zu werden. */
+export const NEAR_TARGET = 0.5;
+
+/** Abstand der Einheit zum Ziel der Art: 0 = genau das Ziel, 1 = doppelt bzw. gar nichts. Ohne Dauer- oder Distanzziel neutral. */
+export function targetDistance(p: Pick<RunPlan, "targetKind" | "targetValue">, a: { km?: number; seconds?: number }): number {
+  const NEUTRAL = 0.3;
+  if (!(p.targetValue > 0)) return NEUTRAL;
+  if (p.targetKind === "duration" && a.seconds) return Math.abs(a.seconds - p.targetValue) / p.targetValue;
+  if (p.targetKind === "distance" && a.km) return Math.abs(a.km - p.targetValue) / p.targetValue;
+  return NEUTRAL;
+}
+
+/**
+ * Passende Art in dieser Reihenfolge:
+ * 1. heute geplant und passend (Zone bzw. Intervalle, oder Art ohne Zone mit Ziel in der Nähe),
+ * 2. passende Zone mit Ziel in der Nähe, 3. Art ohne Zone mit Ziel in der Nähe, 4. passende Zone überhaupt.
+ * Innerhalb einer Stufe gewinnt das nächste Ziel. Passt nichts, bleibt die Einheit ohne Art, statt einen fremden Verlauf zu verfälschen.
+ */
+export function matchPlan(
+  a: Pick<FitActivity, "date" | "sport"> & Partial<Pick<FitActivity, "km" | "seconds">>,
+  r: Pick<Recognized, "zone" | "intervals">, plans: RunPlan[], planDays: PlanDay[], taken: Set<string> = new Set(),
+): PlanMatch {
   const same = plans.filter((p) => p.sport === a.sport);
   const open = (planDays.find((d) => d.date === a.date)?.items ?? [])
     .filter((i) => i.status === "planned" && i.ref.kind === "runPlan" && !taken.has(i.id));
   const openFor = (id: number) => open.find((i) => i.ref.id === id) ?? null;
   const fits = (p: RunPlan) => r.intervals ? p.targetKind === "intervals" : p.targetKind !== "intervals" && (r.zone !== null && p.hrZone === r.zone);
   const loose = (p: RunPlan) => !r.intervals && p.targetKind !== "intervals" && p.hrZone === null;
-  // Geplante zuerst, dann nach Reihenfolge
-  const ranked = [...same].sort((x, y) => Number(!!openFor(y.id!)) - Number(!!openFor(x.id!)) || x.order - y.order);
-  const plan = ranked.find(fits) ?? ranked.find(loose) ?? null;
+  const near = (p: RunPlan) => targetDistance(p, a) <= NEAR_TARGET;
+  const tier = (p: RunPlan) =>
+    openFor(p.id!) && (fits(p) || (loose(p) && near(p))) ? 0
+    : fits(p) && near(p) ? 1 : loose(p) && near(p) ? 2 : fits(p) ? 3 : null;
+  const plan = same
+    .map((p) => ({ p, t: tier(p), d: targetDistance(p, a) }))
+    .filter((x): x is { p: RunPlan; t: number; d: number } => x.t !== null)
+    .sort((x, y) => x.t - y.t || x.d - y.d || x.p.order - y.p.order)[0]?.p ?? null;
   const item = plan ? openFor(plan.id!) : null;
   const other = !item ? open.find((i) => same.some((p) => p.id === i.ref.id)) : undefined;
   return { runPlanId: plan?.id ?? null, planItemId: item?.id ?? null, plannedOther: other ? other.label : null };
+}
+
+/** Zone einer gespeicherten Einheit: Median aus den Zonen-Sekunden, sonst aus dem Durchschnittspuls. */
+export function storedZone(run: Pick<Run, "zoneSeconds" | "avgHr">, bounds: ZoneBounds | null): HrZone | null {
+  const zs = run.zoneSeconds;
+  const total = zs ? zs.reduce((t, x) => t + x, 0) : 0;
+  if (zs && total > 0) {
+    let acc = 0;
+    for (let i = 0; i < zs.length; i++) { acc += zs[i]; if (acc >= total / 2) return (i + 1) as HrZone; }
+  }
+  return run.avgHr && bounds ? zoneOf(run.avgHr, bounds) : null;
 }
 
 /** Schon importiert (gleiche Datei) oder vermutlich von Hand eingetragen (gleicher Tag, Sportart, ähnliche Dauer). */

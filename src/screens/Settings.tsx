@@ -1,6 +1,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState, type ReactNode } from "react";
 import { db, DEFAULT_SETTINGS, getSettings, requestPersistence, saveSettings } from "../db/db";
+import { applyReassign, reassignPreview } from "../db/fitImport";
 import { importBackup } from "../db/repo";
 import { clearPlanUndo, ensureHorizon } from "../db/schedule";
 import type { CoachTargets, Settings } from "../db/types";
@@ -244,6 +245,7 @@ function GarminSettings() {
           </div>
         </Card>
       )}
+      <ReassignCard />
       <Card className="grid gap-3 p-4">
         <Field label="Worker-Adresse"><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://tracker-garmin-sync.….workers.dev" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></Field>
         <Field label="Sync-Schlüssel" hint={config ? "Leer lassen, um den gespeicherten zu behalten." : "Den Schlüssel, den du beim Einrichten des Workers als SYNC_TOKEN gesetzt hast."}>
@@ -253,6 +255,35 @@ function GarminSettings() {
         <Button variant="plate" disabled={busy} onClick={connect}>{config ? "Speichern und testen" : "Verbinden"}</Button>
       </Card>
     </>
+  );
+}
+
+/** Schon importierte Einheiten mit der aktuellen Zuordnung prüfen und nach Bestätigung umhängen. */
+function ReassignCard() {
+  const imported = useLiveQuery(() => db.runs.filter((r) => !!r.fitKey).count(), []);
+  const [busy, setBusy] = useState(false);
+  if (!imported) return null;
+  const run = async () => {
+    setBusy(true);
+    try {
+      const list = await reassignPreview();
+      if (!list.length) { toast("Alles passt, nichts zu ändern."); return; }
+      const names = new Map((await db.runPlans.toArray()).map((p) => [p.id!, p.name]));
+      const label = (id: number | null) => (id === null ? "ohne Art" : names.get(id) ?? "?");
+      const groups = new Map<string, number>();
+      for (const x of list) { const k = `${label(x.from)} → ${label(x.to)}`; groups.set(k, (groups.get(k) ?? 0) + 1); }
+      const lines = [...groups.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n}× ${k}`).join("\n");
+      if (!confirm(`${list.length} ${list.length === 1 ? "Einheit bekommt" : "Einheiten bekommen"} eine andere Art:\n\n${lines}\n\nÜbernehmen? Ziele und Steigerungen bleiben, wie sie sind.`)) return;
+      const n = await applyReassign(list);
+      toast(`${n} ${n === 1 ? "Einheit" : "Einheiten"} neu zugeordnet`);
+    } finally { setBusy(false); }
+  };
+  return (
+    <Card className="mb-3 p-4 text-sm">
+      <p className="font-semibold">Zuordnung prüfen</p>
+      <p className="mt-1 text-soft">Ordnet die {imported} importierten Einheiten noch einmal deinen Ausdauer-Arten zu, nach Zone und Ziel (Dauer oder Distanz). Was nirgends passt, bleibt ohne Art, damit die Verläufe sauber bleiben. Einheiten, die einen Termin erledigt haben, bleiben, wie sie sind. Vor dem Ändern siehst du die Liste.</p>
+      <Button className="mt-3 w-full" disabled={busy} onClick={run}>Zuordnung prüfen</Button>
+    </Card>
   );
 }
 

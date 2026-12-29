@@ -131,6 +131,35 @@ describe("matchPlan", () => {
   });
 });
 
+describe("matchPlan nach Ziel", () => {
+  // Wie bei vielen: Arten ohne Zone, unterschieden nur über Dauer bzw. Distanz
+  const LOOSE = [
+    plan({ id: 10, name: "Run", hrZone: null, targetValue: 2700, order: 0 }),
+    plan({ id: 11, name: "Longrun", hrZone: null, targetKind: "distance", targetValue: 15, order: 1 }),
+    plan({ id: 12, name: "Zone 2", hrZone: 2, targetValue: 2700, order: 2 }),
+  ];
+  const run = (km: number, min: number) => ({ date: "2026-12-20", sport: "run" as const, km, seconds: min * 60 });
+  it("langer Lauf ohne passende Zone landet beim Longrun, nicht bei der ersten Art ohne Zone", () => {
+    expect(matchPlan(run(16, 95), { zone: 3, intervals: null }, LOOSE, []).runPlanId).toBe(11);
+    expect(matchPlan(run(7, 40), { zone: 3, intervals: null }, LOOSE, []).runPlanId).toBe(10);
+  });
+  it("Zone mit Ziel in der Nähe geht vor; weit weg gewinnt die Art ohne Zone mit passendem Ziel", () => {
+    expect(matchPlan(run(7, 46), { zone: 2, intervals: null }, LOOSE, []).runPlanId).toBe(12);
+    expect(matchPlan(run(15, 100), { zone: 2, intervals: null }, LOOSE, []).runPlanId).toBe(11);
+  });
+  it("passt nichts in die Nähe, bleibt die Einheit ohne Art", () => {
+    expect(matchPlan(run(1.5, 10), { zone: 1, intervals: null }, LOOSE, []).runPlanId).toBeNull();
+    // Mit passender Zone aber trotzdem dorthin
+    expect(matchPlan(run(1.5, 10), { zone: 2, intervals: null }, LOOSE, []).runPlanId).toBe(12);
+  });
+  it("heute Geplantes geht vor, wenn es passt", () => {
+    const today: PlanDay = { date: "2026-12-20", seq: 0, items: [{ id: "x", ref: { kind: "runPlan", id: 10 }, status: "planned", label: "Run" }] };
+    expect(matchPlan(run(9, 55), { zone: 3, intervals: null }, LOOSE, [today])).toEqual({ runPlanId: 10, planItemId: "x", plannedOther: null });
+    // Viel länger als geplant: Longrun, der Termin bleibt offen
+    expect(matchPlan(run(15, 90), { zone: 3, intervals: null }, LOOSE, [today])).toEqual({ runPlanId: 11, planItemId: null, plannedOther: "Run" });
+  });
+});
+
 describe("recognize und findExisting", () => {
   it("Anteil locker aus der Pulskurve", () => {
     const a = parsed({ seconds: 2700, meters: 7500, hr: (t) => (t < 2160 ? 125 : 160) });

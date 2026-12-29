@@ -2,7 +2,7 @@ import { db, getSettings, normalizeRun, saveSettings, type AppDB } from "./db";
 import { saveRun } from "./repo";
 import type { PlanDay, Run } from "./types";
 import { addDays } from "../lib/days";
-import { findExisting, matchPlan, recognize, type FitActivity, type PlanMatch, type Recognized } from "../lib/fitAnalysis";
+import { findExisting, matchPlan, recognize, storedZone, type FitActivity, type PlanMatch, type Recognized } from "../lib/fitAnalysis";
 import { settingsZones, type ZoneBounds } from "../lib/hrZones";
 
 export type ImportAction = "new" | "merge" | "skip";
@@ -96,4 +96,39 @@ export async function applyImport(rows: ImportRow[], today: string, database: Ap
     }
   }
   return { created, merged };
+}
+
+/* ---------- Schon importierte Einheiten neu zuordnen ---------- */
+
+export interface Reassignment { runId: number; date: string; from: number | null; to: number | null }
+
+/**
+ * Importierte Einheiten mit der aktuellen Zuordnung prüfen. Einheiten, die einen Termin erledigt haben, bleiben, wie sie sind;
+ * ebenso von Hand eingetragene. Liefert nur die, deren Art sich ändern würde.
+ */
+export async function reassignPreview(database: AppDB = db): Promise<Reassignment[]> {
+  const [settings, plans, runs] = await Promise.all([getSettings(database), database.runPlans.toArray(), database.runs.toArray()]);
+  const zones = settingsZones(settings);
+  const out: Reassignment[] = [];
+  for (const r of runs) {
+    if (!r.fitKey || r.planItemId) continue;
+    const m = matchPlan(r, { zone: storedZone(r, zones), intervals: r.intervals?.length ? r.intervals : null }, plans, []);
+    const from = r.runPlanId ?? null;
+    if (m.runPlanId !== from) out.push({ runId: r.id!, date: r.date, from, to: m.runPlanId });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Übernimmt die Vorschau. Ändert nur die Art, keine Ziele oder Steigerungen. */
+export async function applyReassign(list: Reassignment[], database: AppDB = db): Promise<number> {
+  return database.transaction("rw", database.runs, async () => {
+    let n = 0;
+    for (const x of list) {
+      const run = await database.runs.get(x.runId);
+      if (!run || (run.runPlanId ?? null) !== x.from) continue;
+      await database.runs.update(x.runId, { runPlanId: x.to ?? undefined });
+      n++;
+    }
+    return n;
+  });
 }
